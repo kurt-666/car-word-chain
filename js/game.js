@@ -398,12 +398,12 @@
         if (SET.diff !== 'hard' && lp && fp && noTone(lp) === noTone(fp)) return { ok: true, word: known.w, via: 'pinyin' };
         return { ok: false, reason: SET.diff === 'hard' ? 'first_hard' : 'first', expected: last };
       }
-      if (okChar) return { ok: true, word: ans, via: 'free' };
+      if (okChar) return { ok: true, word: ans, via: 'free', notInDict: true };
       // 简单模式同音兜底：自由词首字读音与上一词末字相同（按字典反查读音）
       if (SET.diff !== 'hard') {
         const lp = lastPyTone(pyOfPromptWord(ctx), ctx.prompt.length);
         const fp = CH_PY[firstChar(ans)];
-        if (lp && fp && noTone(lp) === noTone(fp)) return { ok: true, word: ans, via: 'pinyin-free' };
+        if (lp && fp && noTone(lp) === noTone(fp)) return { ok: true, word: ans, via: 'pinyin-free', notInDict: true };
       }
       return { ok: false, reason: SET.diff === 'hard' ? 'first_hard' : 'first', expected: last };
     }
@@ -468,7 +468,7 @@
     if (mode.startsWith('word')) {
       const w = IDX.wordMap[p];
       if (w) return { kind: '词语', title: w.w, py: prettyPy(w.py), mean: w.mean, ex: '例句：' + w.ex };
-      return { kind: '词语', title: p, py: '', mean: '这是一个常见词语。', ex: '多读几遍就记住啦。' };
+      return { kind: '词语', title: p, py: '', mean: '这个词老师还没收录，解释不了，不过你接得很棒！', ex: '下次可以试试词库里的词，就能听到讲解啦。' };
     }
     if (mode === 'idiom') {
       const x = IDX.idiomMap[p];
@@ -882,6 +882,7 @@
     }
     sfx.ok();
     const usedWord = r.word;
+    if (r.notInDict) toast('「' + usedWord + '」老师还不认识，先算你接对啦', 2200);
     state.used.push(usedWord);
     state.chain.push({ text: usedWord, who: 'me' });
     state.roundCount++; state.roundStars++; state.stars++;
@@ -1122,6 +1123,7 @@
     onCorrect(r, ansRaw) {
       this.answered = true;
       sfx.ok();
+      if (r.notInDict) toast('「' + r.word + '」老师还不认识，先算你接对啦', 2200);
       const praise = PRAISES[Math.floor(Math.random() * PRAISES.length)];
       this.correct++;
       if (this.ctx.mode === 'feihualing' || r.poem) this.learned.push({ title: (r.poem ? r.poem.up : r.word), kind: '诗句' });
