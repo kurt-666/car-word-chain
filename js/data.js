@@ -5,7 +5,7 @@ window.loadGameData = async function () {
   const out = {};
   for (const k of Object.keys(files)) {
     try {
-      const r = await fetch(files[k], { cache: 'force-cache' });
+      const r = await fetch(files[k], { cache: 'no-cache' });
       if (!r.ok) throw new Error('http ' + r.status);
       out[k] = await r.json();
     } catch (e) {
