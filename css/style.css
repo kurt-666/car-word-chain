@@ -409,3 +409,6 @@ html[data-theme="auto"] { color-scheme: light dark; }
 
 /* 全车游玩入口置顶 */
 #screen-home > .family-entry:first-child { margin-top: 0; margin-bottom: clamp(8px, 1.4vh, 16px); }
+
+/* 全车游玩入口位于主题条之下、幼儿园板块之前 */
+#screen-home > .theme-bar + .family-entry { margin-top: 6px; margin-bottom: 4px; }
