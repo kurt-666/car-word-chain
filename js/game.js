@@ -156,6 +156,92 @@
     let best = 0; for (let i = 0; i < a.length; i++) for (let j = 0; j < b.length; j++) { let k = 0; while (a[i + k] && b[j + k] && a[i + k] === b[j + k]) k++; if (k > best) best = k; } return best;
   }
 
+
+  // ---------- 玩家档案：昵称 + 座位 + 声音样本（仅本机，不上传） ----------
+  const LS_PLAYERS = 'car-word-chain-players-v1';
+  const SEAT_LABELS = ['主驾', '副驾', '二排左', '二排右', '三排左', '三排右'];
+  const PLAYERS = { list: [] };
+  function loadPlayers() { try { const a = JSON.parse(localStorage.getItem(LS_PLAYERS) || '[]'); PLAYERS.list = Array.isArray(a) ? a : []; } catch (e) { PLAYERS.list = []; } }
+  function savePlayers() { try { localStorage.setItem(LS_PLAYERS, JSON.stringify(PLAYERS.list)); } catch (e) {} }
+
+  // 从 Float32Array 音频样本提取轻量声纹：分段能量谱质心 + 过零率 + 频带能量分布（8 维向量）
+  function extractVoiceprint(samples, sampleRate) {
+    try {
+      const n = samples.length; if (!n) return null;
+      // 分 16 帧
+      const frames = 16, fl = Math.max(1, Math.floor(n / frames));
+      const vec = new Array(12).fill(0);
+      let totalE = 0;
+      for (let f = 0; f < frames; f++) {
+        const st = f * fl, en = Math.min(n, st + fl);
+        let e = 0, zc = 0, prev = 0, low = 0, mid = 0, high = 0;
+        for (let i = st; i < en; i++) {
+          const x = samples[i]; e += x * x;
+          if ((x >= 0) !== (prev >= 0)) zc++;
+          prev = x;
+          // 粗略频带：用相邻样本差估计高频成分
+          const d = i > st ? Math.abs(x - samples[i - 1]) : 0;
+          high += d * d; mid += x * x * (1 - Math.min(1, d * 20)); low += Math.abs(x);
+        }
+        const len = Math.max(1, en - st);
+        const rms = Math.sqrt(e / len);
+        totalE += rms;
+        const zcr = zc / len;
+        vec[f % 4] += rms; vec[4 + (f % 4)] += zcr;
+        vec[8 + (f % 2)] += Math.sqrt(high / len); vec[10 + (f % 2)] += Math.sqrt(mid / len);
+      }
+      // 归一化成特征向量
+      const norm = Math.sqrt(vec.reduce((a, b) => a + b * b, 0)) || 1;
+      return vec.map(v => +(v / norm).toFixed(4));
+    } catch (e) { return null; }
+  }
+  function cosineSim(a, b) {
+    if (!a || !b || a.length !== b.length) return 0;
+    let dot = 0, na = 0, nb = 0;
+    for (let i = 0; i < a.length; i++) { dot += a[i] * b[i]; na += a[i] * a[i]; nb += b[i] * b[i]; }
+    return na && nb ? dot / Math.sqrt(na * nb) : 0;
+  }
+  // 用 getUserMedia 录一段声音 -> 转 PCM -> 声纹
+  const Rec = {
+    rec: null, stream: null,
+    supported() { return !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && (window.AudioContext || window.webkitAudioContext)); },
+    async record(ms) {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const AC = window.AudioContext || window.webkitAudioContext;
+      const ctx = new AC(); const src = ctx.createMediaStreamSource(stream);
+      const proc = ctx.createScriptProcessor(4096, 1, 1);
+      const chunks = []; let total = 0;
+      proc.onaudioprocess = (e) => {
+        const d = e.inputBuffer.getChannelData(0);
+        if (total < ms * ctx.sampleRate / 1000) { chunks.push(new Float32Array(d)); total += d.length; }
+      };
+      src.connect(proc); proc.connect(ctx.destination);
+      await new Promise(r => setTimeout(r, ms));
+      try { proc.disconnect(); src.disconnect(); } catch (e) {}
+      try { ctx.close(); } catch (e) {}
+      try { stream.getTracks().forEach(t => t.stop()); } catch (e) {}
+      const all = new Float32Array(total); let off = 0;
+      for (const c of chunks) { all.set(c, off); off += c.length; }
+      return extractVoiceprint(all, ctx.sampleRate);
+    }
+  };
+  function playersForFamily() {
+    // 取有昵称的玩家；每人最多保留 3 个样本向量
+    return (PLAYERS.list || []).filter(p => p && p.name && p.vp && p.vp.length).map(p => ({ name: p.name, seat: p.seat, vp: p.vp }));
+  }
+  function guessPlayer(vp) {
+    if (!vp) return null;
+    const ps = playersForFamily(); if (!ps.length) return null;
+    let best = null, bestScore = -1;
+    for (const p of ps) {
+      let sc = -1;
+      for (const v of p.vp) { const sim = cosineSim(vp, v); if (sim > sc) sc = sim; }
+      if (sc > bestScore) { bestScore = sc; best = p; }
+    }
+    if (bestScore >= 0.55) return { player: best, score: bestScore, confident: bestScore >= 0.70 };
+    return { player: best, score: bestScore, confident: false };
+  }
+
   // ---------- 设置（持久化） ----------
   const SET = { roam: true, tts: true, rate: 1, voiceName: '', autolisten: true, diff: 'easy', theme: 'auto' };
   // diff: 'easy' 简单模式（同音字也可以） / 'hard' 挑战模式（必须同一个字开头）
@@ -780,7 +866,7 @@
     reset(tier, count, seatMode) {
       this.tier = tier; this.count = count; this.seatMode = !!seatMode;
       this.used = []; this.qIndex = 0; this.correct = 0; this.wrong = 0; this.score = 0; this.seatScores = [0, 0, 0, 0];
-      this.learned = []; this.paused = false; this.waitingSeat = false; this.finished = false; this.ctx = null; this.feihuaIdx = -1;
+      this.learned = []; this.paused = false; this.waitingSeat = false; this.finished = false; this.ctx = null; this.feihuaIdx = -1; this.lastVp = null; this.guess = null;
       this._praiseShown = false;
     },
 
@@ -892,6 +978,12 @@
       $('#fp-listen').hidden = false;
       $('#fp-dot').className = 'listen-dot';
       $('#fp-listen-text').textContent = '正在听…请直接说出答案';
+      // 开启座位归属且有玩家声音样本时，后台录一小段用于声纹猜测
+      if (this.seatMode && playersForFamily().length && Rec.supported()) {
+        this.lastVp = null;
+        this._recStart = Date.now();
+        Rec.record(2500).then(vp => { if (vp) { this.lastVp = vp; } }).catch(() => {});
+      }
       ASR.begin((t) => this.onHeard(t), (err) => {
         if (err === 'unsupported' || err === 'not-allowed' || err === 'service-not-allowed' || err === 'audio-capture') {
           this.showFallback('没听到声音或麦克风未授权，可以打字或用候选词回答。');
@@ -955,12 +1047,28 @@
         $('#fp-seat').hidden = false;
         $('#fp-listen').hidden = true;
         const box = $('#fp-seat-btns'); box.innerHTML = '';
-        SEATS.forEach((name, i) => {
+        const ps = playersForFamily();
+        const guess = (this.lastVp && ps.length) ? guessPlayer(this.lastVp) : null;
+        this.guess = guess;
+        const seatNames = ps.length ? ps.map(p => p.name) : SEATS;
+        seatNames.forEach((name, i) => {
           const b = document.createElement('button'); b.type = 'button'; b.textContent = name;
+          if (guess && guess.confident && guess.player && ps[i] && ps[i].name === guess.player.name) b.className = 'guess';
+          if (!(guess && guess.confident) && i === 0) b.className = 'manual';
           b.addEventListener('click', () => this.awardSeat(i));
           box.appendChild(b);
         });
-        TTS.speak('答对啦！' + praise + '家长点一下是谁答对的', () => {});
+        const note = $('#fp-seat-note');
+        if (guess && guess.confident) {
+          note.textContent = '我猜是「' + guess.player.name + '」答对的，家长点一下确认（点错就点别的名字）';
+          TTS.speak('答对啦！' + praise + '家长点一下确认是谁答对的', () => {});
+        } else if (guess && guess.player) {
+          note.textContent = '不太确定，家长点一下是谁答对的？';
+          TTS.speak('答对啦！' + praise + '家长点一下是谁答对的', () => {});
+        } else {
+          note.textContent = '家长点一下：这道题是谁答对的？';
+          TTS.speak('答对啦！' + praise + '家长点一下是谁答对的', () => {});
+        }
         return;
       }
       this.score += 10;
@@ -977,7 +1085,9 @@
       $('#fp-seat').hidden = true;
       $('#fp-score').textContent = '★ ' + this.score;
       sfx.ok();
-      TTS.speak(SEATS[i] + '答对啦！加 10 分！', () => {});
+      const ps = playersForFamily();
+      const who = ps.length ? ps[i].name : SEATS[i];
+      TTS.speak(who + '答对啦！加 10 分！', () => {});
       this.afterCorrectPause();
     },
 
@@ -1043,7 +1153,9 @@
       const scores = $('#ff-scores');
       if (this.seatMode) {
         scores.hidden = false;
-        scores.innerHTML = SEATS.map((s, i) => '<span>' + s + ' <b>' + (this.seatScores[i] || 0) + '</b></span>').join('');
+        const ps = playersForFamily();
+        const names = ps.length ? ps.map(p => p.name + '（' + p.seat + '）') : SEATS;
+        scores.innerHTML = names.map((s, i) => '<span>' + esc(s) + ' <b>' + (this.seatScores[i] || 0) + '</b></span>').join('');
       } else scores.hidden = true;
       $('#ff-learned').innerHTML = this.learned.length ? this.learned.slice(-12).map(l => '<span><b>' + esc(l.title) + '</b> ' + esc(l.kind) + '</span>').join('') : '<span>没有问过「不懂」哦</span>';
       showScreen('screen-family-final');
@@ -1060,6 +1172,7 @@
     $('#fs-seat').checked = !!FS.seat;
     const note = FS.tier === 'k' ? '幼儿园档默认无限（可随时点「结束本局」）' : (FS.tier === 'g1' ? '小学 1-3 档默认 20 题，可改 10 / 20 / 30 / 无限' : '小学 4-6 档默认 20 题，可改 10 / 20 / 30 / 无限');
     $('#fs-note').textContent = note;
+    try { fsRefreshPlayers(); } catch (e) {}
   }
   function fsOpen() {
     FS.tier = 'k'; FS.count = FAM_DEFAULT_COUNT.k + ''; FS.seat = false; FS.diff = SET.diff || 'easy';
@@ -1228,6 +1341,10 @@
     });
     $('#btn-quit').addEventListener('click', () => { stopHintTimer(); SingleListen.stop(); TTS.stop(); showScreen('screen-home'); });
     $$('.theme-chip').forEach(b => b.addEventListener('click', () => { sfx.tap(); applyTheme(b.dataset.theme); saveSet(); }));
+    // 玩家档案（昵称 + 座位 + 声音样本）
+    $('#btn-add-player').addEventListener('click', () => { sfx.tap(); if (PLAYERS.list.length >= 6) { toast('最多 6 位玩家'); return; } PLAYERS.list.push({ name: '', seat: SEAT_LABELS[PLAYERS.list.length % SEAT_LABELS.length], vp: [] }); savePlayers(); renderPlayers(); });
+    $('#btn-open-players').addEventListener('click', () => { fsRefreshPlayers(); showScreen('screen-settings'); renderPlayers(); });
+    renderPlayers();
     $$('.set-theme').forEach(r => r.addEventListener('change', (e) => { if (e.target.checked) { applyTheme(e.target.value); saveSet(); } }));
     $('#btn-explain-close').addEventListener('click', closeExplain);
     $('#btn-next-round').addEventListener('click', () => { sfx.tap(); if (state.round >= state.queue.length) { state.complete = true; renderSettle(true); } else renderRoundCard(); });
@@ -1250,6 +1367,52 @@
     });
   }
 
+  function fsRefreshPlayers() {
+    const box = $('#fs-players'); if (!box) return;
+    const ps = playersForFamily();
+    if (!ps.length) { box.innerHTML = '<span>还没有玩家（去设置里添加昵称和声音样本）</span>'; return; }
+    box.innerHTML = ps.map(p => '<span class="' + (p.vp.length ? 'ok' : '') + '">' + esc(p.name) + ' · ' + esc(p.seat) + ' · 样本 ' + p.vp.length + '</span>').join('');
+  }
+  function renderPlayers() {
+    const box = $('#players-list'); if (!box) return;
+    box.innerHTML = '';
+    if (!PLAYERS.list.length) { box.innerHTML = '<p class="family-note">还没有玩家，点右上角「+ 添加玩家」开始。</p>'; fsRefreshPlayers(); return; }
+    PLAYERS.list.forEach((p, idx) => {
+      const row = document.createElement('div'); row.className = 'player-row';
+      row.innerHTML = '<span class="p-num">' + (idx + 1) + '</span>';
+      const inp = document.createElement('input'); inp.type = 'text'; inp.placeholder = '昵称（如：小明）'; inp.value = p.name || '';
+      inp.addEventListener('input', () => { p.name = inp.value.trim(); savePlayers(); fsRefreshPlayers(); });
+      row.appendChild(inp);
+      const sel = document.createElement('select');
+      SEAT_LABELS.forEach(sl => { const o = document.createElement('option'); o.value = sl; o.textContent = sl; if (p.seat === sl) o.selected = true; sel.appendChild(o); });
+      sel.addEventListener('change', () => { p.seat = sel.value; savePlayers(); });
+      row.appendChild(sel);
+      const st = document.createElement('span'); st.className = 'p-status' + ((p.vp && p.vp.length) ? ' ok' : ''); st.textContent = (p.vp && p.vp.length) ? ('已录 ' + p.vp.length + ' 条样本') : '未录声音';
+      row.appendChild(st);
+      const rec = document.createElement('button'); rec.type = 'button'; rec.className = 'btn ghost small'; rec.textContent = (p.vp && p.vp.length) ? '再录一条' : '录声音样本';
+      rec.addEventListener('click', async () => {
+        if (!p.name) { toast('先填昵称再录声音'); return; }
+        if (!Rec.supported()) { toast('这台设备不支持录音，可用手动点座位'); return; }
+        toast('请「' + p.name + '」说一句话：我是' + p.name + '（约 2 秒）', 3000);
+        rec.disabled = true; rec.textContent = '正在录…';
+        try {
+          const vp = await Rec.record(2200);
+          if (!vp) throw new Error('no vp');
+          p.vp = (p.vp || []).slice(-2); p.vp.push(vp); savePlayers();
+          toast('已录好「' + p.name + '」的声音样本'); renderPlayers(); fsRefreshPlayers();
+        } catch (e) { toast('录音失败，请检查麦克风权限'); rec.disabled = false; rec.textContent = '录声音样本'; }
+      });
+      row.appendChild(rec);
+      const play = document.createElement('button'); play.type = 'button'; play.className = 'btn ghost small'; play.textContent = '听提示';
+      play.addEventListener('click', () => { TTS.speak('请' + (p.name || '小朋友') + '说：我是' + (p.name || '小朋友')); });
+      row.appendChild(play);
+      const del = document.createElement('button'); del.type = 'button'; del.className = 'p-del'; del.textContent = '删除';
+      del.addEventListener('click', () => { PLAYERS.list.splice(idx, 1); savePlayers(); renderPlayers(); fsRefreshPlayers(); });
+      row.appendChild(del);
+      box.appendChild(row);
+    });
+    fsRefreshPlayers();
+  }
   function syncSettingsUI() {
     $$('.set-diff').forEach(r => { r.checked = (r.value === (SET.diff || 'easy')); });
     $('#set-roam').checked = !!SET.roam;
@@ -1272,6 +1435,7 @@
   // 启动
   async function boot() {
     loadSet();
+    loadPlayers();
     TTS.initVoices();
     setTimeout(() => { TTS.pickVoice(); try { TTS.fillVoiceSelect(); } catch (e) {} }, 400);
     await window.loadGameData();

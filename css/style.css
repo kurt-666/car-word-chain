@@ -419,3 +419,23 @@ html[data-theme="auto"] { color-scheme: light dark; }
 /* 主题选择已移入设置页 */
 .set-theme-row { flex-wrap: wrap; gap: 10px; }
 .set-theme-row .theme-bar { padding: 0; justify-content: flex-end; }
+
+/* 玩家（昵称 + 座位 + 声音样本） */
+.players-box { margin-top: 16px; padding: 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--panel-2); }
+.players-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.players-list { margin-top: 10px; display: flex; flex-direction: column; gap: 10px; }
+.player-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px; }
+.player-row .p-num { font-weight: 800; color: var(--accent); min-width: 22px; }
+.player-row input[type=text] { flex: 1 1 110px; min-width: 90px; min-height: 44px; background: var(--panel-2); border: 1px solid var(--line); border-radius: 10px; padding: 0 12px; font-size: 16px; }
+.player-row select { min-height: 44px; background: var(--panel-2); border: 1px solid var(--line); border-radius: 10px; padding: 0 8px; font-size: 14px; }
+.player-row .p-status { font-size: 13px; color: var(--muted); min-width: 92px; }
+.player-row .p-status.ok { color: var(--good); }
+.player-row .p-del { min-height: 40px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel-2); font-size: 13px; color: var(--ink-2); }
+.fs-players { margin-top: 8px; display: flex; flex-wrap: wrap; gap: 8px; }
+.fs-players span { font-size: 14px; padding: 5px 12px; border-radius: 999px; background: var(--panel-2); border: 1px solid var(--line); }
+.fs-players span.ok { border-color: var(--accent); color: var(--accent); }
+.btn.small { min-height: 44px; padding: 0 16px; font-size: 14px; border-radius: 999px; }
+.seat-btns button.guess { outline: 4px solid var(--amber); box-shadow: 0 0 22px rgba(201,169,110,.55); transform: translateY(-2px); }
+.seat-btns button.manual { background: var(--panel-2); color: var(--ink); border: 1px solid var(--line); }
+.seat-btns button small { display: block; font-size: 12px; font-weight: 400; opacity: .85; }
+#fp-seat-note { color: var(--accent); font-weight: 700; }

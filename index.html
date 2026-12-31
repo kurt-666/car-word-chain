@@ -100,10 +100,12 @@
       </div>
 
       <div class="fs-block">
-        <div class="fs-label">进阶模式：座位归属</div>
+        <div class="fs-label">进阶模式：座位归属（玩家昵称 + 声音样本）</div>
         <div class="fs-row">
-          <label class="fs-switch"><input type="checkbox" id="fs-seat"><span>家长开启：答对后手动点一下是谁答的，给大人小孩分别计分</span></label>
+          <label class="fs-switch"><input type="checkbox" id="fs-seat"><span>家长开启：答对后自动猜是谁答的并高亮，点一下确认计分</span></label>
         </div>
+        <div class="fs-players" id="fs-players"></div>
+        <button class="btn ghost" id="btn-open-players" type="button">去设置里添加玩家昵称和声音样本</button>
       </div>
 
       <div class="rc-actions">
@@ -149,7 +151,7 @@
     </div>
 
     <div class="family-seat" id="fp-seat" hidden>
-      <p class="family-note">家长点一下：这道题是谁答对的？</p>
+      <p class="family-note" id="fp-seat-note">家长点一下：这道题是谁答对的？</p>
       <div class="seat-btns" id="fp-seat-btns"></div>
     </div>
 
@@ -298,12 +300,22 @@
       </span></div>
       <div class="row"><span>当前档位</span><span id="set-tier">—</span></div>
 
+      <div class="players-box">
+        <div class="players-head">
+          <span class="fs-label">玩家（全车游玩 · 座位归属）</span>
+          <button class="btn ghost small" id="btn-add-player" type="button">+ 添加玩家</button>
+        </div>
+        <p class="family-note">每个座位填昵称、录 2 句声音样本；答对时游戏会自动猜是谁、高亮猜中的座位，家长点一下确认即可计分。声音只存在本机，不上传。</p>
+        <div class="players-list" id="players-list"></div>
+      </div>
+
       <details class="perm-box" open>
         <summary>权限与说明（为什么需要这些权限）</summary>
         <div class="perm-body">
           <p><b>麦克风（语音识别）：</b>用于听孩子说出答案和说「不懂」。浏览器第一次会弹窗询问，请点「允许」；不授权也能玩，可以打字或点候选词回答。声音只在本机识别，不上传、不保存。</p>
           <p><b>语音播报（朗读）：</b>用设备自带的朗读功能念题目和讲解，不需要联网，不需要额外权限。</p>
           <p><b>位置（GPS）：</b>只用于「漫游模式」判断车到了哪个景点，方便自动讲当地的诗句和故事。浏览器会弹窗询问，可只在用车时授权；拒绝也能手动选地点听讲解。位置只在本机使用，不上传、不保存。</p>
+          <p><b>声音样本（玩家声纹）：</b>设置里录的玩家声音样本只存在本机浏览器里，用来猜「是谁答对的」，不上传、不保存到服务器，可随时删除。</p>
           <p><b>本地存储：</b>用于记住你玩到哪一题（刷新或切后台回来能接着玩）。仅存在本机，不上传任何数据，可在浏览器里清除。</p>
           <p><b>我们不会做的事：</b>不登录、不注册、不收集个人信息、不读取车辆数据、不调车控、无广告无支付无外链、不联网。</p>
         </div>
