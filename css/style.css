@@ -352,3 +352,57 @@ html, body { font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "SF 
 .family-btn .tier-go, .tier-go { color: var(--accent); }
 .dots i.on { background: var(--accent); }
 .play-score, #play-stars, #fp-score { color: var(--accent); }
+
+/* ===== 三套主题可选：跟随系统 / 极夜深绿金 / 纯黑科技 / 浅色高级灰 ===== */
+/* 主题选择通过 <html data-theme="..."> 切换；auto 时跟随系统 prefers-color-scheme */
+:root { color-scheme: light dark; }
+html[data-theme="dark-green"] {
+  color-scheme: dark;
+  --bg: #080F0D; --panel: #0E1E19; --panel-2: #142820;
+  --ink: rgba(255,255,255,.92); --ink-2: rgba(255,255,255,.60); --muted: rgba(255,255,255,.38);
+  --line: rgba(255,255,255,.08); --accent: #C9A96E; --accent-ink: #080F0D; --amber: #E0CBAA;
+  --good: #7FD39B; --bad: #FF7B6B;
+  --shadow: 0 1px 3px rgba(0,0,0,.4), 0 8px 24px rgba(0,0,0,.3); --radius: 2rem;
+}
+html[data-theme="black-tech"] {
+  color-scheme: dark;
+  --bg: #050505; --panel: #0D0D0D; --panel-2: #111111;
+  --ink: rgba(255,255,255,.92); --ink-2: rgba(255,255,255,.55); --muted: rgba(255,255,255,.35);
+  --line: rgba(255,255,255,.07); --accent: #C8A96D; --accent-ink: #050505; --amber: #E0CBAA;
+  --good: #7FD39B; --bad: #FF7B6B;
+  --shadow: 0 1px 3px rgba(0,0,0,.5), 0 8px 24px rgba(0,0,0,.4); --radius: 1.5rem;
+}
+html[data-theme="light-premium"] {
+  color-scheme: light;
+  --bg: #F7F6F4; --panel: #FFFFFF; --panel-2: #EFEFED;
+  --ink: #1A1A1A; --ink-2: rgba(26,26,26,.62); --muted: rgba(26,26,26,.45);
+  --line: rgba(26,26,26,.10); --accent: #A07840; --accent-ink: #FFFFFF; --amber: #C9A96E;
+  --good: #2F7D4F; --bad: #C0392B;
+  --shadow: 0 1px 3px rgba(0,0,0,.06), 0 4px 16px rgba(0,0,0,.04); --radius: 1.5rem;
+}
+html[data-theme="auto"] { color-scheme: light dark; }
+@media (prefers-color-scheme: dark) {
+  html[data-theme="auto"] {
+    --bg: #080F0D; --panel: #0E1E19; --panel-2: #142820;
+    --ink: rgba(255,255,255,.92); --ink-2: rgba(255,255,255,.60); --muted: rgba(255,255,255,.38);
+    --line: rgba(255,255,255,.08); --accent: #C9A96E; --accent-ink: #080F0D; --amber: #E0CBAA;
+    --good: #7FD39B; --bad: #FF7B6B;
+    --shadow: 0 1px 3px rgba(0,0,0,.4), 0 8px 24px rgba(0,0,0,.3); --radius: 2rem;
+  }
+}
+@media (prefers-color-scheme: light) {
+  html[data-theme="auto"] {
+    --bg: #F7F6F4; --panel: #FFFFFF; --panel-2: #EFEFED;
+    --ink: #1A1A1A; --ink-2: rgba(26,26,26,.62); --muted: rgba(26,26,26,.45);
+    --line: rgba(26,26,26,.10); --accent: #A07840; --accent-ink: #FFFFFF; --amber: #C9A96E;
+    --good: #2F7D4F; --bad: #C0392B;
+    --shadow: 0 1px 3px rgba(0,0,0,.06), 0 4px 16px rgba(0,0,0,.04); --radius: 1.5rem;
+  }
+}
+/* 主题选择条（首页） */
+.theme-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 4px 0 6px; }
+.theme-bar-label { font-size: 12px; letter-spacing: .2em; color: var(--muted); font-weight: 600; }
+.theme-chip { min-height: 38px; padding: 0 16px; border-radius: 9999px; border: 1px solid var(--line); background: var(--panel); color: var(--ink-2); font-size: 14px; font-weight: 600; }
+.theme-chip:hover { border-color: var(--accent); color: var(--accent); }
+.theme-chip.on { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.set-theme-opts { display: inline-flex; gap: 12px; flex-wrap: wrap; align-items: center; }

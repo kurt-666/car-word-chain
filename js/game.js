@@ -157,10 +157,23 @@
   }
 
   // ---------- 设置（持久化） ----------
-  const SET = { roam: true, tts: true, rate: 1, voiceName: '', autolisten: true, diff: 'easy' };
+  const SET = { roam: true, tts: true, rate: 1, voiceName: '', autolisten: true, diff: 'easy', theme: 'auto' };
   // diff: 'easy' 简单模式（同音字也可以） / 'hard' 挑战模式（必须同一个字开头）
-  function loadSet() { try { const s = JSON.parse(localStorage.getItem(LS_SET) || '{}'); Object.assign(SET, s || {}); } catch (e) {} TTS.enabled = SET.tts; TTS.rate = SET.rate; TTS.voiceName = SET.voiceName || ''; }
+  function loadSet() { try { const s = JSON.parse(localStorage.getItem(LS_SET) || '{}'); Object.assign(SET, s || {}); } catch (e) {} TTS.enabled = SET.tts; TTS.rate = SET.rate; TTS.voiceName = SET.voiceName || ''; applyTheme(SET.theme || 'auto'); }
   function saveSet() { try { localStorage.setItem(LS_SET, JSON.stringify(SET)); } catch (e) {} }
+  const THEMES = ['auto', 'dark-green', 'black-tech', 'light-premium'];
+  function applyTheme(t) {
+    if (!THEMES.includes(t)) t = 'auto';
+    SET.theme = t;
+    var root = document.documentElement;
+    if (t === 'auto') root.removeAttribute('data-theme'); else root.setAttribute('data-theme', t);
+    try {
+      var m = document.querySelector('meta[name="theme-color"]');
+      if (m) m.setAttribute('content', t === 'light-premium' ? '#F7F6F4' : (t === 'black-tech' ? '#050505' : '#080F0D'));
+    } catch (e) {}
+    $$('.theme-chip').forEach(b => b.classList.toggle('on', b.dataset.theme === t));
+    $$('.set-theme').forEach(r => { r.checked = (r.value === t); });
+  }
 
   // ---------- 数据索引 ----------
   const D = { words: [], idioms: [], sayings: [], poems: [], xiehouyu: [], places: [] };
@@ -1214,6 +1227,8 @@
       if (state.hintText) TTS.speak(state.hintText, () => { if (state && !state.complete) SingleListen.resume(); });
     });
     $('#btn-quit').addEventListener('click', () => { stopHintTimer(); SingleListen.stop(); TTS.stop(); showScreen('screen-home'); });
+    $$('.theme-chip').forEach(b => b.addEventListener('click', () => { sfx.tap(); applyTheme(b.dataset.theme); saveSet(); }));
+    $$('.set-theme').forEach(r => r.addEventListener('change', (e) => { if (e.target.checked) { applyTheme(e.target.value); saveSet(); } }));
     $('#btn-explain-close').addEventListener('click', closeExplain);
     $('#btn-next-round').addEventListener('click', () => { sfx.tap(); if (state.round >= state.queue.length) { state.complete = true; renderSettle(true); } else renderRoundCard(); });
     $('#btn-again').addEventListener('click', () => { startGame(state.tier); });
