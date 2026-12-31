@@ -406,3 +406,6 @@ html[data-theme="auto"] { color-scheme: light dark; }
 .theme-chip:hover { border-color: var(--accent); color: var(--accent); }
 .theme-chip.on { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 .set-theme-opts { display: inline-flex; gap: 12px; flex-wrap: wrap; align-items: center; }
+
+/* 全车游玩入口置顶 */
+#screen-home > .family-entry:first-child { margin-top: 0; margin-bottom: clamp(8px, 1.4vh, 16px); }
