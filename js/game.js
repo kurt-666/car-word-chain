@@ -970,8 +970,8 @@
     paused: false, waitingSeat: false, finished: false, hintTimer: null, praiseTimer: null, nextTimer: null, lastPraiseIdx: -1,
     feihuaIdx: -1,
 
-    reset(tier, count, seatMode) {
-      this.tier = tier; this.count = count; this.seatMode = !!seatMode;
+    reset(tier, count, seatMode, cat) {
+      this.tier = tier; this.count = count; this.seatMode = !!seatMode; this.cat = cat || 'mixed';
       this.used = []; this.qIndex = 0; this.correct = 0; this.wrong = 0; this.score = 0; this.seatScores = [0, 0, 0, 0];
       this.learned = []; this.paused = false; this.waitingSeat = false; this.finished = false; this.ctx = null; this.feihuaIdx = -1; this.lastVp = null; this.guess = null;
       this._praiseShown = false;
@@ -991,10 +991,13 @@
       if (tier === 'k') {
         const theme = FAM_THEMES[this.qIndex % FAM_THEMES.length];
         mode = 'word:' + theme;
-      } else if (tier === 'g1') {
-        mode = (this.qIndex % 2 === 0) ? 'idiom' : 'poem_down';
       } else {
-        mode = ['idiom', 'xiehouyu', 'feihualing'][this.qIndex % 3];
+        const cat = this.cat || 'mixed';
+        if (cat === 'idiom') mode = 'idiom';
+        else if (cat === 'poem') mode = (tier === 'g1') ? 'poem_down' : ((this.qIndex % 2 === 0) ? 'poem_down' : 'feihualing');
+        else if (cat === 'xhy') mode = 'xiehouyu';
+        else if (tier === 'g1') mode = (this.qIndex % 2 === 0) ? 'idiom' : 'poem_down';
+        else mode = ['idiom', 'xiehouyu', 'feihualing'][this.qIndex % 3];
       }
       const ctx = { mode, tier, prompt: null, promptInfo: null, theme: null, feihuaChar: null, feihuaUsed: [], used: this.used, chain: [] };
       if (mode.startsWith('word')) {
@@ -1272,18 +1275,20 @@
   };
 
   // 全车设置页交互
-  const FS = { tier: 'k', count: 'inf', seat: false, diff: 'easy' };
+  const FS = { tier: 'k', count: 'inf', seat: false, diff: 'easy', cat: 'mixed' };
   function fsRender() {
     $$('#fs-tiers .fs-opt').forEach(b => b.classList.toggle('on', b.dataset.v === FS.tier));
     $$('#fs-count .fs-opt').forEach(b => b.classList.toggle('on', b.dataset.v === String(FS.count)));
     $$('#fs-diff .fs-opt').forEach(b => b.classList.toggle('on', b.dataset.v === (FS.diff || 'easy')));
+    $$('#fs-cats .fs-opt').forEach(b => b.classList.toggle('on', b.dataset.v === (FS.cat || 'mixed')));
+    var cb = $('#fs-cat-block'); if (cb) cb.style.display = FS.tier === 'k' ? 'none' : '';
     $('#fs-seat').checked = !!FS.seat;
     const note = FS.tier === 'k' ? '幼儿园档默认无限（可随时点「结束本局」）' : (FS.tier === 'g1' ? '小学 1-3 档默认 20 题，可改 10 / 20 / 30 / 无限' : '小学 4-6 档默认 20 题，可改 10 / 20 / 30 / 无限');
     $('#fs-note').textContent = note;
     try { fsRefreshPlayers(); } catch (e) {}
   }
   function fsOpen() {
-    FS.tier = 'k'; FS.count = FAM_DEFAULT_COUNT.k + ''; FS.seat = false; FS.diff = SET.diff || 'easy';
+    FS.tier = 'k'; FS.count = FAM_DEFAULT_COUNT.k + ''; FS.seat = false; FS.diff = SET.diff || 'easy'; FS.cat = 'mixed';
     if (FS.count === '2' + '0') FS.count = '20';
     fsRender();
     showScreen('screen-family-setup');
@@ -1393,15 +1398,16 @@
     $$('#fs-tiers .fs-opt').forEach(b => b.addEventListener('click', () => { sfx.tap(); fsPickTier(b.dataset.v); }));
     $$('#fs-count .fs-opt').forEach(b => b.addEventListener('click', () => { sfx.tap(); FS.count = b.dataset.v; fsRender(); }));
     $$('#fs-diff .fs-opt').forEach(b => b.addEventListener('click', () => { sfx.tap(); FS.diff = b.dataset.v; SET.diff = FS.diff; saveSet(); fsRender(); }));
+    $$('#fs-cats .fs-opt').forEach(b => b.addEventListener('click', () => { sfx.tap(); FS.cat = b.dataset.v; fsRender(); }));
     $('#fs-seat').addEventListener('change', (e) => { FS.seat = e.target.checked; });
     $('#btn-family-start').addEventListener('click', () => {
       sfx.tap();
       SingleListen.stop(); TTS.stop();
       SET.diff = FS.diff || 'easy'; saveSet();
-      FAM.reset(FS.tier, FS.count, FS.seat);
+      FAM.reset(FS.tier, FS.count, FS.seat, FS.cat);
       FAM.start();
     });
-    $('#btn-family-again').addEventListener('click', () => { sfx.tap(); FAM.reset(FAM.tier, FAM.count, FAM.seatMode); FAM.start(); });
+    $('#btn-family-again').addEventListener('click', () => { sfx.tap(); FAM.reset(FAM.tier, FAM.count, FAM.seatMode, FAM.cat); FAM.start(); });
     $('#btn-family-home').addEventListener('click', () => { showScreen('screen-home'); });
     $('#fp-submit').addEventListener('click', () => { const v = $('#fp-input').value; if (v) { $('#fp-input').value = ''; FAM.onHeard(v); } });
     $('#fp-input').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); const v = e.target.value; e.target.value = ''; FEM_onEnter(v); } });
