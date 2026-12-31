@@ -933,7 +933,7 @@
       if (this.ctx.mode === 'feihualing' || r.poem) this.learned.push({ title: (r.poem ? r.poem.up : r.word), kind: '诗句' });
       const thanks = '答对啦！' + praise + '加 10 分！';
       const praiseEl = $('#fp-praise');
-      praiseEl.hidden = false; praiseEl.textContent = praiseEl.textContent = '🎉 ' + praise + ' +10 分';
+      praiseEl.hidden = false; praiseEl.textContent = praiseEl.textContent = praise + ' +10 分';
       $('#fp-tip').hidden = true;
       if (this.seatMode) {
         this.waitingSeat = true;

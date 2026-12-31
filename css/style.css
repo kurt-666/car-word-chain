@@ -235,7 +235,8 @@ h1, h2, p { margin: 0; }
 .family-btn { width: 100%; display: flex; align-items: center; gap: 18px; text-align: left; background: var(--panel); border: 1.5px solid var(--accent); border-radius: var(--radius); padding: clamp(14px, 1.7vw, 22px) clamp(16px, 2vw, 28px); box-shadow: var(--shadow); }
 .family-btn:hover { filter: brightness(1.03); }
 .family-btn:active { transform: scale(.99); }
-.family-ico { font-size: clamp(30px, 3vw, 44px); }
+.family-ico { width: 46px; height: 46px; border-radius: 14px; background: linear-gradient(135deg, var(--accent), var(--amber)); display: inline-flex; align-items: center; justify-content: center; color: var(--bg); font-weight: 900; font-size: 22px; flex: 0 0 auto; }
+.family-ico::before { content: '词'; }
 .family-txt { flex: 1; display: flex; flex-direction: column; gap: 2px; }
 .family-txt strong { font-size: clamp(22px, 2.2vw, 30px); }
 .family-txt small { color: var(--ink-2); font-size: clamp(13px, 1.05vw, 16px); }
@@ -293,3 +294,61 @@ select#set-voice { max-width: 260px; background: var(--panel); border: 1px solid
 .set-diff-opts { display: inline-flex; gap: 14px; flex-wrap: wrap; align-items: center; }
 .set-diff-label { display: inline-flex; align-items: center; gap: 6px; font-size: 15px; color: var(--ink-2); }
 .set-diff-label input { width: 22px; height: 22px; accent-color: var(--accent); }
+
+/* ===== 理想风格主题（依据 lixiang-style 设计令牌：极夜深绿金 / 浅色高级灰，跟随系统深浅色） ===== */
+:root {
+  --bg: #F7F6F4;
+  --panel: #FFFFFF;
+  --panel-2: #EFEFED;
+  --ink: #1A1A1A;
+  --ink-2: rgba(26,26,26,.62);
+  --muted: rgba(26,26,26,.45);
+  --line: rgba(26,26,26,.10);
+  --accent: #A07840;
+  --accent-ink: #FFFFFF;
+  --amber: #C9A96E;
+  --good: #2F7D4F;
+  --bad: #C0392B;
+  --shadow: 0 1px 3px rgba(0,0,0,.06), 0 4px 16px rgba(0,0,0,.04);
+  --radius: 1.5rem;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #080F0D;
+    --panel: #0E1E19;
+    --panel-2: #142820;
+    --ink: rgba(255,255,255,.92);
+    --ink-2: rgba(255,255,255,.60);
+    --muted: rgba(255,255,255,.38);
+    --line: rgba(255,255,255,.08);
+    --accent: #C9A96E;
+    --accent-ink: #080F0D;
+    --amber: #E0CBAA;
+    --good: #7FD39B;
+    --bad: #FF7B6B;
+    --shadow: 0 1px 3px rgba(0,0,0,.4), 0 8px 24px rgba(0,0,0,.3);
+    --radius: 2rem;
+  }
+}
+html, body { font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "SF Pro Display", "Helvetica Neue", "Microsoft YaHei", system-ui, sans-serif; }
+.brand-mark { color: var(--accent); }
+.tier-card, .card, .family-btn, .roam-item, .pill {
+  transition: border-color .35s ease, transform .3s cubic-bezier(.34,1.56,.64,1), box-shadow .35s ease;
+}
+.tier-card:hover, .roam-item:hover, .family-btn:hover { border-color: rgba(201,169,110,.45); transform: translateY(-2px); box-shadow: 0 4px 20px rgba(0,0,0,.5), 0 0 40px rgba(201,169,110,.06); }
+.card:hover { border-color: rgba(201,169,110,.18); }
+.btn, .pill, .fs-opt, .tier-badge, .candidates button { border-radius: 9999px; }
+.btn.primary { background: var(--accent); color: var(--accent-ink); font-weight: 700; }
+.btn.primary:hover { filter: brightness(1.08); box-shadow: 0 0 20px rgba(201,169,110,.3); }
+.fs-opt { border-radius: 1rem; }
+.fs-opt.on { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.tier-card strong, h1, h2 { letter-spacing: -0.03em; }
+.eyebrow { letter-spacing: .22em; text-transform: uppercase; font-size: 12px; }
+.prompt-word { letter-spacing: -0.02em; font-weight: 800; }
+.family-praise { color: var(--accent); text-shadow: 0 0 22px rgba(201,169,110,.35); }
+.chain-strip span.me { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.answer-input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(201,169,110,.18); }
+.family-btn { border-color: rgba(201,169,110,.35); }
+.family-btn .tier-go, .tier-go { color: var(--accent); }
+.dots i.on { background: var(--accent); }
+.play-score, #play-stars, #fp-score { color: var(--accent); }
