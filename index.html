@@ -26,13 +26,6 @@
 
   <!-- 首页 -->
   <section class="screen active" id="screen-home">
-    <div class="theme-bar" role="group" aria-label="主题切换">
-      <span class="theme-bar-label">主题</span>
-      <button class="theme-chip" data-theme="auto">跟随系统</button>
-      <button class="theme-chip" data-theme="dark-green">极夜深绿金</button>
-      <button class="theme-chip" data-theme="black-tech">纯黑科技</button>
-      <button class="theme-chip" data-theme="light-premium">浅色高级灰</button>
-    </div>
     <div class="home-hero">
       <p class="eyebrow">理想车机 · 亲子小游戏</p>
       <h1>大声说出来，<span class="serif">词语接龙真好玩。</span></h1>
@@ -297,11 +290,11 @@
         <label class="set-diff-label"><input type="radio" name="set-diff" class="set-diff" value="easy" checked><span>简单模式（同音字也可）</span></label>
         <label class="set-diff-label"><input type="radio" name="set-diff" class="set-diff" value="hard"><span>挑战模式（同字开头）</span></label>
       </span></div>
-      <div class="row set-theme-row"><span>界面主题</span><span class="set-theme-opts">
-        <label class="set-diff-label"><input type="radio" name="set-theme" class="set-theme" value="auto" checked><span>跟随系统</span></label>
-        <label class="set-diff-label"><input type="radio" name="set-theme" class="set-theme" value="dark-green"><span>极夜深绿金</span></label>
-        <label class="set-diff-label"><input type="radio" name="set-theme" class="set-theme" value="black-tech"><span>纯黑科技</span></label>
-        <label class="set-diff-label"><input type="radio" name="set-theme" class="set-theme" value="light-premium"><span>浅色高级灰</span></label>
+      <div class="row set-theme-row"><span>界面主题</span><span class="theme-bar" role="group" aria-label="主题切换">
+        <button class="theme-chip" data-theme="auto">跟随系统</button>
+        <button class="theme-chip" data-theme="dark-green">极夜深绿金</button>
+        <button class="theme-chip" data-theme="black-tech">纯黑科技</button>
+        <button class="theme-chip" data-theme="light-premium">浅色高级灰</button>
       </span></div>
       <div class="row"><span>当前档位</span><span id="set-tier">—</span></div>
 

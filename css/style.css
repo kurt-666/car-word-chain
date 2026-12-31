@@ -415,3 +415,7 @@ html[data-theme="auto"] { color-scheme: light dark; }
 
 /* 首页：主题条 → 标题区 → 全车游玩 → 三档卡片 */
 #screen-home > .home-hero + .family-entry { margin-top: 2px; margin-bottom: 6px; }
+
+/* 主题选择已移入设置页 */
+.set-theme-row { flex-wrap: wrap; gap: 10px; }
+.set-theme-row .theme-bar { padding: 0; justify-content: flex-end; }
