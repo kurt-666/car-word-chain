@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#FAF9F5" media="(prefers-color-scheme: light)">
+<title>词句接龙 · 车机亲子小游戏</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div id="app" class="app">
+  <!-- 顶栏 -->
+  <header class="topbar">
+    <button class="brand" id="btn-home" aria-label="回到首页">
+      <span class="brand-mark" aria-hidden="true">◈</span>
+      <span class="brand-name">词句接龙</span>
+    </button>
+    <div class="top-actions">
+      <button class="pill" id="btn-roam" title="漫游模式">🧭 漫游</button>
+      <button class="pill" id="btn-settings" title="设置">⚙ 设置</button>
+      <button class="pill" id="btn-fullscreen" title="全屏">⛶ 全屏</button>
+    </div>
+  </header>
+
+  <!-- 首页 -->
+  <section class="screen active" id="screen-home">
+    <div class="home-hero">
+      <p class="eyebrow">理想车机 · 亲子小游戏</p>
+      <h1>大声说出来，<span class="serif">词语接龙真好玩。</span></h1>
+      <p class="sub">幼儿园玩词语，小学玩成语、歇后语和诗词；不懂就问，讲完接着玩。车开到哪，还能讲哪里的诗句。</p>
+    </div>
+    <div class="tier-grid" role="list">
+      <button class="tier-card" data-tier="k" role="listitem">
+        <span class="tier-badge">幼儿园</span>
+        <strong>词语接龙</strong>
+        <span class="tier-desc">小猫 → 猫头鹰 → 鹰…<br>同音字也算对</span>
+        <span class="tier-go">开始玩 →</span>
+      </button>
+      <button class="tier-card" data-tier="g1" role="listitem">
+        <span class="tier-badge">小学 1-3 年级</span>
+        <strong>成语 · 诗词</strong>
+        <span class="tier-desc">一心一意 → 意气风发<br>床前明月光 → 疑是地上霜</span>
+        <span class="tier-go">开始玩 →</span>
+      </button>
+      <button class="tier-card" data-tier="g2" role="listitem">
+        <span class="tier-badge">小学 4-6 年级</span>
+        <strong>成语 · 歇后语 · 飞花令</strong>
+        <span class="tier-desc">外甥打灯笼 → 照旧<br>令字「月」：举头望明月</span>
+        <span class="tier-go">开始玩 →</span>
+      </button>
+    </div>
+    <p class="home-foot">每局 3 个回合，每回合只玩一种题型 · 随时说「不懂」听讲解 · 离线下也能玩</p>
+  </section>
+
+  <!-- 回合卡 -->
+  <section class="screen" id="screen-roundcard">
+    <div class="card round-card">
+      <p class="eyebrow" id="rc-step">第 1 / 3 回合</p>
+      <h2 id="rc-title">成语接龙</h2>
+      <p class="rc-rule" id="rc-rule"></p>
+      <div class="rc-example" id="rc-example"></div>
+      <div class="rc-actions">
+        <button class="btn primary big" id="btn-round-start">开始这一回合</button>
+        <button class="btn ghost" id="btn-swap-mode">换一个玩法（本局 1 次）</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- 游戏进行 -->
+  <section class="screen" id="screen-play">
+    <div class="play-head">
+      <div class="play-progress">
+        <span id="play-step-label">第 1 / 3 回合 · 成语接龙</span>
+        <div class="dots" id="play-dots" aria-hidden="true"></div>
+      </div>
+      <div class="play-score"><span id="play-stars">★ 0</span></div>
+    </div>
+
+    <div class="play-stage">
+      <div class="prompt-label" id="prompt-label">请接下一个词</div>
+      <div class="prompt-word" id="prompt-word" aria-live="polite">—</div>
+      <div class="prompt-sub" id="prompt-sub"></div>
+      <div class="prompt-tip" id="prompt-tip" hidden></div>
+    </div>
+
+    <div class="chain-strip" id="chain-strip" aria-label="接龙记录"></div>
+
+    <div class="answer-bar">
+      <input id="answer-input" class="answer-input" type="text" autocomplete="off" autocapitalize="off" spellcheck="false"
+             placeholder="打字或说话，接下一个" aria-label="你的答案" enterkeyhint="done">
+      <button class="btn primary" id="btn-submit">接上</button>
+      <button class="btn mic" id="btn-mic" title="语音回答">🎤 说话</button>
+    </div>
+    <div class="candidates" id="candidates" hidden></div>
+
+    <div class="play-foot">
+      <button class="btn ghost" id="btn-explain">🤔 不懂，什么意思？</button>
+      <button class="btn ghost" id="btn-hint">💡 提示（<span id="hint-left">3</span>）</button>
+      <button class="btn ghost" id="btn-quit">退出</button>
+    </div>
+  </section>
+
+  <!-- 讲解卡 -->
+  <div class="overlay" id="overlay-explain" hidden>
+    <div class="card explain-card" role="dialog" aria-modal="true" aria-labelledby="ex-title">
+      <p class="eyebrow" id="ex-kind">讲解</p>
+      <h2 id="ex-title">—</h2>
+      <p class="ex-py" id="ex-py"></p>
+      <p class="ex-mean" id="ex-mean"></p>
+      <p class="ex-ex" id="ex-ex"></p>
+      <button class="btn primary big" id="btn-explain-close">明白了，继续</button>
+    </div>
+  </div>
+
+  <!-- 回合结算 -->
+  <section class="screen" id="screen-settle">
+    <div class="card settle-card">
+      <p class="eyebrow" id="st-step">第 1 / 3 回合结束</p>
+      <h2 id="st-title">接得真棒！</h2>
+      <div class="st-stars" id="st-stars">★★★</div>
+      <p class="st-line" id="st-line"></p>
+      <div class="st-learned" id="st-learned"></div>
+      <button class="btn primary big" id="btn-next-round">进入下一回合</button>
+    </div>
+  </section>
+
+  <!-- 总局结算 -->
+  <section class="screen" id="screen-final">
+    <div class="card settle-card">
+      <p class="eyebrow">本局结束</p>
+      <h2 id="fn-title">今天真棒！</h2>
+      <div class="st-stars" id="fn-stars">★★★</div>
+      <p class="st-line" id="fn-line"></p>
+      <div class="st-learned" id="fn-learned"></div>
+      <div class="rc-actions">
+        <button class="btn primary big" id="btn-again">再来一局</button>
+        <button class="btn ghost" id="btn-back-home">回到首页</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- 漫游模式 -->
+  <section class="screen" id="screen-roam">
+    <div class="roam-head">
+      <p class="eyebrow">漫游模式</p>
+      <h2>车开到哪，就讲哪里的词句</h2>
+      <p class="sub" id="roam-status">正在获取车的位置…</p>
+    </div>
+    <div class="roam-detail" id="roam-detail" hidden></div>
+    <div class="roam-list-wrap">
+      <div class="roam-filter" id="roam-filter"></div>
+      <div class="roam-list" id="roam-list"></div>
+    </div>
+  </section>
+
+  <!-- 设置 -->
+  <section class="screen" id="screen-settings">
+    <div class="card settings-card">
+      <h2>设置</h2>
+      <label class="row"><span>漫游模式（到达地点自动讲解）</span><input type="checkbox" id="set-roam" checked></label>
+      <label class="row"><span>语音播报（朗读题目和讲解）</span><input type="checkbox" id="set-tts" checked></label>
+      <label class="row"><span>语音语速 <input type="range" id="set-rate" min="0.7" max="1.3" step="0.1" value="1"></span></label>
+      <div class="row"><span>当前档位</span><span id="set-tier">—</span></div>
+      <div class="creator">
+        <p class="eyebrow">创作者信息</p>
+        <p>作品：词句接龙 · 车机亲子小游戏</p>
+        <p>作者：王超</p>
+        <p class="muted">纯网页实现，不收集任何个人信息，不读取车辆数据。</p>
+      </div>
+      <button class="btn primary" id="btn-settings-close">返回</button>
+    </div>
+  </section>
+
+  <div class="toast" id="toast" hidden></div>
+</div>
+<script src="js/data.js"></script>
+<script src="js/game.js"></script>
+</body>
+</html>
