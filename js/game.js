@@ -157,7 +157,8 @@
   }
 
   // ---------- 设置（持久化） ----------
-  const SET = { roam: true, tts: true, rate: 1, voiceName: '', autolisten: true };
+  const SET = { roam: true, tts: true, rate: 1, voiceName: '', autolisten: true, diff: 'easy' };
+  // diff: 'easy' 简单模式（同音字也可以） / 'hard' 挑战模式（必须同一个字开头）
   function loadSet() { try { const s = JSON.parse(localStorage.getItem(LS_SET) || '{}'); Object.assign(SET, s || {}); } catch (e) {} TTS.enabled = SET.tts; TTS.rate = SET.rate; TTS.voiceName = SET.voiceName || ''; }
   function saveSet() { try { localStorage.setItem(LS_SET, JSON.stringify(SET)); } catch (e) {} }
 
@@ -258,8 +259,8 @@
         if (firstChar(known.w) === last) return { ok: true, word: known.w, via: 'char' };
         const lp = lastPyTone(pyOfPromptWord(ctx), ctx.prompt.length);
         const fp = firstPy(known.py);
-        if (ctx.tier === 'k' && lp && fp && noTone(lp) === noTone(fp)) return { ok: true, word: known.w, via: 'pinyin' };
-        return { ok: false, reason: 'first', expected: last };
+        if (SET.diff !== 'hard' && lp && fp && noTone(lp) === noTone(fp)) return { ok: true, word: known.w, via: 'pinyin' };
+        return { ok: false, reason: SET.diff === 'hard' ? 'first_hard' : 'first', expected: last };
       }
       if (okChar) return { ok: true, word: ans, via: 'free' };
       // 同音兜底：自由词首字读音与末字相同（无法查自由词拼音，这里仅作提示不判对）
@@ -272,8 +273,8 @@
         if (firstChar(known.w) === last) return { ok: true, word: known.w, via: 'char' };
         const lp = lastPyTone(pyOfPromptIdiom(ctx), ctx.prompt.length);
         const fp = firstPy(known.py);
-        if (lp && fp && noTone(lp) === noTone(fp)) return { ok: true, word: known.w, via: 'pinyin' };
-        return { ok: false, reason: 'first', expected: last };
+        if (SET.diff !== 'hard' && lp && fp && noTone(lp) === noTone(fp)) return { ok: true, word: known.w, via: 'pinyin' };
+        return { ok: false, reason: SET.diff === 'hard' ? 'first_hard' : 'first', expected: last };
       }
       if (ans.length === 4 && firstChar(ans) === last) return { ok: true, word: ans, via: 'free' };
       return { ok: false, reason: ans.length !== 4 ? 'short' : 'first', expected: last };
@@ -353,13 +354,13 @@
     if (mode.startsWith('word')) {
       const last = lastChar(ctx.prompt);
       let cands = (IDX.wordByFirst[last] || []).filter(x => x[0] === last && x !== ctx.prompt && !(ctx.used || []).includes(x));
-      if (!cands.length) cands = (IDX.wordByPy[noTone(lastPyTone(pyOfPromptWord(ctx), ctx.prompt.length))] || []).filter(x => x !== ctx.prompt && !(ctx.used || []).includes(x));
+      if (!cands.length && SET.diff !== 'hard') cands = (IDX.wordByPy[noTone(lastPyTone(pyOfPromptWord(ctx), ctx.prompt.length))] || []).filter(x => x !== ctx.prompt && !(ctx.used || []).includes(x));
       return { type: 'first', ch: last, cands: shuffle(cands).slice(0, 3), text: '小提示：首字是「' + last + '」' };
     }
     if (mode === 'idiom') {
       const last = lastChar(ctx.prompt);
       let cands = (IDX.idiomByFirst[last] || []).filter(x => x[0] === last && x !== ctx.prompt && !(ctx.used || []).includes(x));
-      if (!cands.length) cands = (IDX.idiomByPy[noTone(lastPyTone(pyOfPromptIdiom(ctx), ctx.prompt.length))] || []).filter(x => x !== ctx.prompt && !(ctx.used || []).includes(x));
+      if (!cands.length && SET.diff !== 'hard') cands = (IDX.idiomByPy[noTone(lastPyTone(pyOfPromptIdiom(ctx), ctx.prompt.length))] || []).filter(x => x !== ctx.prompt && !(ctx.used || []).includes(x));
       return { type: 'first', ch: last, cands: shuffle(cands).slice(0, 3), text: '小提示：首字是「' + last + '」' };
     }
     if (mode === 'saying') {
@@ -651,7 +652,8 @@
     const r = judgeAnswer(state, ans);
     if (!r.ok) {
       sfx.bad();
-      if (r.reason === 'first') toast('首字要接「' + r.expected + '」哦，再想想', 2000);
+      if (r.reason === 'first_hard') toast('挑战模式要接「' + r.expected + '」开头的' + (state.mode === 'idiom' ? '成语' : '词') + '哦', 2200);
+      else if (r.reason === 'first') toast('首字要接「' + r.expected + '」哦，再想想', 2000);
       else if (r.reason === 'poem') toast('再想想下一句是什么？', 2000);
       else if (r.reason === 'xhy') toast('后半句还没说全哦', 2000);
       else if (r.reason === 'feihua') toast('诗句里要有令字「' + r.expected + '」哦', 2000);
@@ -915,7 +917,7 @@
         this.wrong++;
         sfx.bad();
         $('#fp-tip').hidden = false;
-        $('#fp-tip').textContent = (r.reason === 'first') ? ('首字要接「' + r.expected + '」哦，再想想') : (r.reason === 'dup' ? '这句说过了，换一句' : (r.reason === 'feihua' ? '诗句里要有令字「' + r.expected + '」哦' : '再接一次试试'));
+        $('#fp-tip').textContent = (r.reason === 'first_hard') ? ('挑战模式：要接「' + r.expected + '」开头的哦') : (r.reason === 'first' ? ('首字要接「' + r.expected + '」哦，再想想') : (r.reason === 'dup' ? '这句说过了，换一句' : (r.reason === 'feihua' ? '诗句里要有令字「' + r.expected + '」哦' : '再接一次试试')));
         if (this.wrong >= 2 && this.wrong % 2 === 0) this.speakHint(false);
         return;
       }
@@ -1037,16 +1039,17 @@
   };
 
   // 全车设置页交互
-  const FS = { tier: 'k', count: 'inf', seat: false };
+  const FS = { tier: 'k', count: 'inf', seat: false, diff: 'easy' };
   function fsRender() {
     $$('#fs-tiers .fs-opt').forEach(b => b.classList.toggle('on', b.dataset.v === FS.tier));
     $$('#fs-count .fs-opt').forEach(b => b.classList.toggle('on', b.dataset.v === String(FS.count)));
+    $$('#fs-diff .fs-opt').forEach(b => b.classList.toggle('on', b.dataset.v === (FS.diff || 'easy')));
     $('#fs-seat').checked = !!FS.seat;
     const note = FS.tier === 'k' ? '幼儿园档默认无限（可随时点「结束本局」）' : (FS.tier === 'g1' ? '小学 1-3 档默认 20 题，可改 10 / 20 / 30 / 无限' : '小学 4-6 档默认 20 题，可改 10 / 20 / 30 / 无限');
     $('#fs-note').textContent = note;
   }
   function fsOpen() {
-    FS.tier = 'k'; FS.count = FAM_DEFAULT_COUNT.k + ''; FS.seat = false;
+    FS.tier = 'k'; FS.count = FAM_DEFAULT_COUNT.k + ''; FS.seat = false; FS.diff = SET.diff || 'easy';
     if (FS.count === '2' + '0') FS.count = '20';
     fsRender();
     showScreen('screen-family-setup');
@@ -1155,10 +1158,12 @@
     $('#btn-family-back').addEventListener('click', () => { showScreen('screen-home'); });
     $$('#fs-tiers .fs-opt').forEach(b => b.addEventListener('click', () => { sfx.tap(); fsPickTier(b.dataset.v); }));
     $$('#fs-count .fs-opt').forEach(b => b.addEventListener('click', () => { sfx.tap(); FS.count = b.dataset.v; fsRender(); }));
+    $$('#fs-diff .fs-opt').forEach(b => b.addEventListener('click', () => { sfx.tap(); FS.diff = b.dataset.v; SET.diff = FS.diff; saveSet(); fsRender(); }));
     $('#fs-seat').addEventListener('change', (e) => { FS.seat = e.target.checked; });
     $('#btn-family-start').addEventListener('click', () => {
       sfx.tap();
       SingleListen.stop(); TTS.stop();
+      SET.diff = FS.diff || 'easy'; saveSet();
       FAM.reset(FS.tier, FS.count, FS.seat);
       FAM.start();
     });
@@ -1222,6 +1227,7 @@
     $('#set-rate').addEventListener('input', (e) => { SET.rate = Number(e.target.value) || 1; TTS.rate = SET.rate; saveSet(); });
     $('#set-voice').addEventListener('change', (e) => { SET.voiceName = e.target.value; TTS.voiceName = SET.voiceName; TTS.pickVoice(); saveSet(); TTS.speak('你好，我是词句接龙的小老师', () => {}); });
     $('#set-autolisten').addEventListener('change', (e) => { SET.autolisten = e.target.checked; saveSet(); if (!SET.autolisten) { SingleListen.stop(); } else toast('已开启：题目出来直接开口说话就行'); });
+    $$('.set-diff').forEach(r => r.addEventListener('change', (e) => { if (e.target.checked) { SET.diff = e.target.value; saveSet(); toast(SET.diff === 'hard' ? '挑战模式：必须同一个字开头' : '简单模式：同音字也可以'); } }));
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) { TTS.stop(); clearTimeout(hintTimer); clearTimeout(FAM.hintTimer); ASR.end(); }
       else if (state && !FAM.active && $('#screen-play').classList.contains('active')) { startHintTimer(); SingleListen.start(); }
@@ -1230,6 +1236,7 @@
   }
 
   function syncSettingsUI() {
+    $$('.set-diff').forEach(r => { r.checked = (r.value === (SET.diff || 'easy')); });
     $('#set-roam').checked = !!SET.roam;
     $('#set-tts').checked = !!SET.tts;
     $('#set-rate').value = SET.rate;

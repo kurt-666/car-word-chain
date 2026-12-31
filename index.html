@@ -35,19 +35,19 @@
       <button class="tier-card" data-tier="k" role="listitem">
         <span class="tier-badge">幼儿园</span>
         <strong>词语接龙</strong>
-        <span class="tier-desc">小猫 → 猫头鹰 → 鹰…<br>同音字也算对</span>
+        <span class="tier-desc">小猫 → 猫头鹰 → 鹰…<br>可选简单（同音字也可）/ 挑战（同字开头）</span>
         <span class="tier-go">一个人玩 →</span>
       </button>
       <button class="tier-card" data-tier="g1" role="listitem">
         <span class="tier-badge">小学 1-3 年级</span>
         <strong>成语 · 诗词</strong>
-        <span class="tier-desc">一心一意 → 意气风发<br>床前明月光 → 疑是地上霜</span>
+        <span class="tier-desc">一心一意 → 意气风发<br>床前明月光 → 疑是地上霜<br>简单 / 挑战 两种难度</span>
         <span class="tier-go">一个人玩 →</span>
       </button>
       <button class="tier-card" data-tier="g2" role="listitem">
         <span class="tier-badge">小学 4-6 年级</span>
         <strong>成语 · 歇后语 · 飞花令</strong>
-        <span class="tier-desc">外甥打灯笼 → 照旧<br>令字「月」：举头望明月</span>
+        <span class="tier-desc">外甥打灯笼 → 照旧<br>令字「月」：举头望明月<br>简单 / 挑战 两种难度</span>
         <span class="tier-go">一个人玩 →</span>
       </button>
     </div>
@@ -78,6 +78,14 @@
           <button class="fs-opt" data-v="k" role="radio">幼儿园<small>词语接龙</small></button>
           <button class="fs-opt" data-v="g1" role="radio">小学 1-3<small>成语 · 诗词</small></button>
           <button class="fs-opt" data-v="g2" role="radio">小学 4-6<small>成语 · 歇后语 · 飞花令</small></button>
+        </div>
+      </div>
+
+      <div class="fs-block">
+        <div class="fs-label">玩法难度</div>
+        <div class="fs-opts" id="fs-diff" role="radiogroup" aria-label="玩法难度">
+          <button class="fs-opt" data-v="easy" role="radio">简单模式<small>同音字也可以</small></button>
+          <button class="fs-opt" data-v="hard" role="radio">挑战模式<small>必须同一个字开头</small></button>
         </div>
       </div>
 
@@ -278,6 +286,10 @@
       <label class="row"><span>语音语速 <input type="range" id="set-rate" min="0.7" max="1.3" step="0.1" value="1"></span></label>
       <label class="row"><span>语音音色 <select id="set-voice"><option value="">自动（选最好听的中文声音）</option></select></span></label>
       <label class="row"><span>免点击语音回答（题目出来直接开口说话）</span><input type="checkbox" id="set-autolisten" checked></label>
+      <div class="row set-diff-row"><span>玩法难度</span><span class="set-diff-opts">
+        <label class="set-diff-label"><input type="radio" name="set-diff" class="set-diff" value="easy" checked><span>简单模式（同音字也可）</span></label>
+        <label class="set-diff-label"><input type="radio" name="set-diff" class="set-diff" value="hard"><span>挑战模式（同字开头）</span></label>
+      </span></div>
       <div class="row"><span>当前档位</span><span id="set-tier">—</span></div>
 
       <details class="perm-box" open>
