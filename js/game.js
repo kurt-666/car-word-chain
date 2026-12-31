@@ -568,6 +568,7 @@
   let state = null;
   let pendingTier = null;
   let pendingCount = null;
+  let pendingCat = 'mixed';
 
   function newState(tier, count) {
     const T = TIERS[tier];
@@ -578,7 +579,7 @@
       chain: [], used: [], learned: [], hintsLeft: 99,
       candidates: [], hintShown: false, roundStars: 0, roundCount: 0,
       complete: false, started: false, lastAnswer: '', feihuaChar: null, feihuaUsed: [],
-      swapUsed: false, hintText: '', switching: false, secondaryOn: false,
+      swapUsed: false, hintText: '', switching: false, secondaryOn: false, cat: 'mixed',
     };
     st.mode = firstModeFor(st, 0);
     return st;
@@ -587,8 +588,16 @@
   function firstModeFor(st, qi) {
     const tier = st.tier;
     if (tier === 'k') return 'word:' + TIERS.k.themes[qi % TIERS.k.themes.length];
+    const cat = st.cat || 'mixed';
+    if (cat === 'idiom') return 'idiom';
+    if (cat === 'poem') {
+      // 诗词接龙：小档只玩上下句；大档上下句与飞花令交替
+      if (tier === 'g1') return 'poem_down';
+      return (qi % 2 === 0) ? 'poem_down' : 'feihualing';
+    }
+    if (cat === 'xhy') return 'xiehouyu';
+    // mixed：前 10 题成语接龙，之后轮换
     if (qi < IDIOM_FIRST) return 'idiom';
-    const T = TIERS[tier];
     const pool = (tier === 'g1') ? ['poem_down', 'saying'] : ['xiehouyu', 'feihualing', 'poem_down'];
     return pool[(qi - IDIOM_FIRST) % pool.length];
   }
@@ -778,27 +787,35 @@
     }
   }
 
+  function catPlanText(tier, cat) {
+    if (tier === 'k') return '词语接龙：' + TIERS.k.themes.join(' → ') + ' 轮换';
+    if (cat === 'idiom') return '成语接龙：全是成语，一直接下去';
+    if (cat === 'poem') return tier === 'g1' ? '诗词接龙：我说上句，你接下句' : '诗词接龙：上下句与飞花令交替';
+    if (cat === 'xhy') return tier === 'g1' ? '歇后语接龙（小档用俗语/歇后语）' : '歇后语接龙：我说前半句，你接后半句';
+    if (tier === 'g1') return '混合模式：前 ' + IDIOM_FIRST + ' 题成语接龙 → 之后：诗词上下句 / 俗语接龙 轮换';
+    return '混合模式：前 ' + IDIOM_FIRST + ' 题成语接龙 → 之后：歇后语 / 飞花令 / 诗词上下句 轮换';
+  }
   function openCountPicker(tier) {
     pendingTier = tier;
     const T = TIERS[tier];
     pendingCount = T.defaultCount || '20';
+    pendingCat = (tier === 'k') ? 'mixed' : (pendingCat || 'mixed');
     $$('#rc-counts .fs-opt').forEach(b => b.classList.toggle('on', b.dataset.v === String(pendingCount)));
+    $$('#rc-cats .fs-opt').forEach(b => b.classList.toggle('on', b.dataset.v === pendingCat));
+    $('#rc-cat-box').style.display = (tier === 'k') ? 'none' : '';
     const cntLabel = pendingCount === 'inf' ? '无限题（随时可点结束本局）' : (pendingCount + ' 题');
-    let plan = '';
-    if (tier === 'k') plan = '词语接龙：' + T.themes.join(' → ') + ' 轮换';
-    else if (tier === 'g1') plan = '前 ' + IDIOM_FIRST + ' 题：成语接龙 → 之后：诗词上下句 / 俗语接龙 轮换';
-    else plan = '前 ' + IDIOM_FIRST + ' 题：成语接龙 → 之后：歇后语 / 飞花令 / 诗词上下句 轮换';
     $('#rc-step').textContent = T.name + ' · 单人模式';
     $('#rc-title').textContent = T.title;
-    $('#rc-rule').textContent = plan;
-    $('#rc-example').textContent = tier === 'k' ? '例：小猫 → 猫头鹰（简单模式同音字也可以）' : '例：一心一意 → 意气风发';
+    $('#rc-rule').textContent = catPlanText(tier, pendingCat);
+    $('#rc-example').textContent = tier === 'k' ? '例：小猫 → 猫头鹰（简单模式同音字也可以）' : (pendingCat === 'poem' ? '例：床前明月光 → 疑是地上霜' : (pendingCat === 'xhy' ? '例：外甥打灯笼 → 照旧' : '例：一心一意 → 意气风发'));
     $('#btn-round-start').textContent = '开始（' + cntLabel + '）';
     showScreen('screen-roundcard');
   }
 
-  function startGame(tier, count) {
+  function startGame(tier, count, cat) {
     FAM.stop();
     state = newState(tier, count);
+    state.cat = cat || 'mixed';
     state.swapUsed = false;
     save();
     beginRound(); // 题量制：选完题量直接开始第一题
@@ -1395,9 +1412,10 @@
     $('#fp-end').addEventListener('click', () => { if (FAM.active) { FAM.finish(); } else showScreen('screen-home'); });
 
     // 单人
-    $('#btn-round-start').addEventListener('click', () => { sfx.tap(); if (pendingTier) { startGame(pendingTier, pendingCount || TIERS[pendingTier].defaultCount); pendingTier = null; } else { beginRound(); } });
+    $('#btn-round-start').addEventListener('click', () => { sfx.tap(); if (pendingTier) { startGame(pendingTier, pendingCount || TIERS[pendingTier].defaultCount, pendingCat); pendingTier = null; } else { beginRound(); } });
     $('#btn-count-back').addEventListener('click', () => { sfx.tap(); showScreen('screen-home'); });
     $$('#rc-counts .fs-opt').forEach(b => b.addEventListener('click', () => { sfx.tap(); pendingCount = b.dataset.v; $$('#rc-counts .fs-opt').forEach(x => x.classList.toggle('on', x.dataset.v === pendingCount)); const cntLabel = pendingCount === 'inf' ? '无限题（随时可点结束本局）' : (pendingCount + ' 题'); $('#btn-round-start').textContent = '开始（' + cntLabel + '）'; }));
+    $$('#rc-cats .fs-opt').forEach(b => b.addEventListener('click', () => { sfx.tap(); pendingCat = b.dataset.v; $$('#rc-cats .fs-opt').forEach(x => x.classList.toggle('on', x.dataset.v === pendingCat)); if (pendingTier) { $('#rc-rule').textContent = catPlanText(pendingTier, pendingCat); $('#rc-example').textContent = pendingCat === 'poem' ? '例：床前明月光 → 疑是地上霜' : (pendingCat === 'xhy' ? '例：外甥打灯笼 → 照旧' : (pendingCat === 'idiom' ? '例：一心一意 → 意气风发' : '例：一心一意 → 意气风发')); } }));
     // 题量制下不再需要「换一个玩法」按钮
     $('#btn-submit').addEventListener('click', () => submit($('#answer-input').value));
     $('#answer-input').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); submit(e.target.value); e.target.value = ''; } });
