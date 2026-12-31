@@ -410,20 +410,15 @@
     if (mode === 'idiom') {
       const last = lastChar(ctx.prompt);
       const known = IDX.idiomMap[ans];
-      if (known) {
-        if (firstChar(known.w) === last) return { ok: true, word: known.w, via: 'char' };
-        const lp = lastPyTone(pyOfPromptIdiom(ctx), ctx.prompt.length);
-        const fp = firstPy(known.py);
-        if (SET.diff !== 'hard' && lp && fp && noTone(lp) === noTone(fp)) return { ok: true, word: known.w, via: 'pinyin' };
-        return { ok: false, reason: SET.diff === 'hard' ? 'first_hard' : 'first', expected: last };
+      // 成语接龙：只认成语（必须在本游戏成语词库里），不是成语直接不通过并提示
+      if (!known) {
+        return { ok: false, reason: 'not_idiom', word: ans };
       }
-      if (ans.length === 4 && firstChar(ans) === last) return { ok: true, word: ans, via: 'free' };
-      if (SET.diff !== 'hard' && ans.length === 4) {
-        const lp = lastPyTone(pyOfPromptIdiom(ctx), ctx.prompt.length);
-        const fp = CH_PY[firstChar(ans)];
-        if (lp && fp && noTone(lp) === noTone(fp)) return { ok: true, word: ans, via: 'pinyin-free' };
-      }
-      return { ok: false, reason: ans.length !== 4 ? 'short' : (SET.diff === 'hard' ? 'first_hard' : 'first'), expected: last };
+      if (firstChar(known.w) === last) return { ok: true, word: known.w, via: 'char' };
+      const lp = lastPyTone(pyOfPromptIdiom(ctx), ctx.prompt.length);
+      const fp = firstPy(known.py);
+      if (SET.diff !== 'hard' && lp && fp && noTone(lp) === noTone(fp)) return { ok: true, word: known.w, via: 'pinyin' };
+      return { ok: false, reason: SET.diff === 'hard' ? 'first_hard' : 'first', expected: last };
     }
     if (mode === 'saying') {
       const last = lastChar(ctx.prompt);
@@ -875,7 +870,8 @@
     const r = judgeAnswer(state, ans);
     if (!r.ok) {
       sfx.bad();
-      if (r.reason === 'first_hard') toast('挑战模式要接「' + r.expected + '」开头的' + (state.mode === 'idiom' ? '成语' : '词') + '哦', 2200);
+      if (r.reason === 'not_idiom') toast('「' + r.word + '」不是成语哦，换一个成语吧', 2400);
+      else if (r.reason === 'first_hard') toast('挑战模式要接「' + r.expected + '」开头的' + (state.mode === 'idiom' ? '成语' : '词') + '哦', 2200);
       else if (r.reason === 'first') toast('首字要接「' + r.expected + '」哦，再想想', 2000);
       else if (r.reason === 'poem') toast('再想想下一句是什么？', 2000);
       else if (r.reason === 'xhy') toast('后半句还没说全哦', 2000);
@@ -1115,7 +1111,7 @@
         this.wrong++;
         sfx.bad();
         $('#fp-tip').hidden = false;
-        $('#fp-tip').textContent = (r.reason === 'first_hard') ? ('挑战模式：要接「' + r.expected + '」开头的哦') : (r.reason === 'first' ? ('首字要接「' + r.expected + '」哦，再想想') : (r.reason === 'dup' ? '这句说过了，换一句' : (r.reason === 'feihua' ? '诗句里要有令字「' + r.expected + '」哦' : '再接一次试试')));
+        $('#fp-tip').textContent = (r.reason === 'not_idiom') ? ('「' + r.word + '」不是成语哦，换一个成语吧') : ((r.reason === 'first_hard') ? ('挑战模式：要接「' + r.expected + '」开头的哦') : (r.reason === 'first' ? ('首字要接「' + r.expected + '」哦，再想想') : (r.reason === 'dup' ? '这句说过了，换一句' : (r.reason === 'feihua' ? '诗句里要有令字「' + r.expected + '」哦' : '再接一次试试'))));
         if (this.wrong >= 2 && this.wrong % 2 === 0) this.speakHint(false);
         return;
       }
