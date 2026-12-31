@@ -34,7 +34,30 @@
     tap() { beep(520, .05, 'sine'); }
   };
 
-  // ---------- TTS（语音播报：优选最好听的中文声音） ----------
+  // ---------- TTS：优先播放「神经网络语音包」（edge-tts 预生成，自然好听，随游戏离线打包）；
+  //           语音包里没有的句子退回浏览器 SpeechSynthesis ----------
+  const VOICE = {
+    audio: null, speaking: false, enabled: true, rate: 1,
+    pack: (typeof window !== 'undefined' && window.VOICE_PACK) ? window.VOICE_PACK : {},
+    has(key) { return !!(this.pack && this.pack[key]); },
+    speakKey(key, onEnd, fallbackText) {
+      let done = false; const finish = () => { if (!done) { done = true; this.speaking = false; onEnd && onEnd(); } };
+      try {
+        if (!this.enabled || !this.has(key)) { if (fallbackText) SpeechSynthesisTTS.speak(fallbackText, finish); else finish(); return; }
+        this.stop();
+        const a = new Audio(this.pack[key]);
+        try { a.playbackRate = Math.max(0.7, Math.min(1.3, this.rate || 1)); } catch (e) {}
+        this.audio = a; this.speaking = true;
+        a.onended = finish; a.onerror = finish;
+        const p = a.play();
+        if (p && p.catch) p.catch(() => finish());
+        setTimeout(finish, 15000);
+      } catch (e) { finish(); }
+    },
+    stop() { try { if (this.audio) { this.audio.pause(); this.audio = null; } } catch (e) {} this.speaking = false; }
+  };
+
+  // ---------- 浏览器 TTS（兜底：语音包里没有的句子/系统朗读） ----------
   const TTS = {
     enabled: true, rate: 1, voiceName: '', voice: null, speaking: false, _voices: [],
     preferred: ['Xiaoxiao', 'Xiaoyi', 'Yunxi', 'Yunyang', 'Yunjian', '晓晓', '晓伊', '云希', '云扬', 'Tingting', '婷婷', 'Meijia', '美佳', 'Lili', 'Google 普通话', 'Sinji', 'Sin-ji', 'Premium', 'Natural'],
@@ -65,7 +88,7 @@
       const sel = $('#set-voice'); if (!sel) return;
       const vs = this.zhVoices();
       const cur = this.voiceName || (this.voice ? this.voice.name : '');
-      sel.innerHTML = '<option value="">自动（选最好听的中文声音）</option>' + vs.map(v => '<option value="' + v.name.replace(/"/g, '&quot;') + '">' + v.name + '（' + (v.lang || '') + '）</option>').join('');
+      sel.innerHTML = '<option value="">自动（小老师语音包 · 浏览器兜底）</option>' + vs.map(v => '<option value="' + v.name.replace(/"/g, '&quot;') + '">' + v.name + '（' + (v.lang || '') + '）</option>').join('');
       sel.value = cur || '';
     },
     speak(text, onEnd) {
@@ -80,12 +103,24 @@
         u.onend = finish; u.onerror = finish;
         this.speaking = true;
         window.speechSynthesis.speak(u);
-        // 兜底：某些设备不触发 onend
         setTimeout(finish, Math.min(20000, 1200 + text.length * 320 / Math.max(0.6, this.rate)));
       } catch (e) { finish(); }
     },
     stop() { try { this.speaking = false; if (this.getSupported()) window.speechSynthesis.cancel(); } catch (e) {} }
   };
+  const SpeechSynthesisTTS = TTS;
+
+  // 统一播报入口：常用短句优先用神经网络语音包，其余走浏览器 TTS
+  function sayKey(key, fallbackText, onEnd) {
+    try {
+      if (!TTS.enabled) { onEnd && onEnd(); return; }
+      TTS.stop();
+      if (VOICE.has(key)) { VOICE.enabled = true; VOICE.rate = TTS.rate; VOICE.speakKey(key, onEnd, null); }
+      else { TTS.speak(fallbackText || '', onEnd); }
+    } catch (e) { onEnd && onEnd(); }
+  }
+  function say(text, onEnd) { try { if (!TTS.enabled) { onEnd && onEnd(); return; } TTS.stop(); TTS.speak(text, onEnd); } catch (e) { onEnd && onEnd(); } }
+  function stopAllSpeech() { try { VOICE.stop(); TTS.stop(); } catch (e) {} }
 
   // ---------- 语音识别（长按/自动持续听，不支持时降级打字） ----------
   const ASR = {
@@ -272,6 +307,7 @@
     placesByType: {}
   };
 
+  const CH_PY = {}; // 字 -> 去声调拼音（由词库/成语库反推，用于同音判定）
   function buildIndex(raw) {
     D.words = raw.words || []; D.idioms = raw.idioms || []; D.sayings = raw.sayings || [];
     D.poems = raw.poems || []; D.xiehouyu = raw.xiehouyu || []; D.places = raw.places || [];
@@ -279,15 +315,16 @@
       const w = a[0]; IDX.wordMap[w] = { w, py: a[1], theme: a[2], mean: a[3], ex: a[4] };
       (IDX.wordByFirst[firstChar(w)] = IDX.wordByFirst[firstChar(w)] || []).push(w);
       const m = pyTokens(a[1] || '');
-      if (m.length === w.length) { const k = noTone(m[0]); (IDX.wordByPy[k] = IDX.wordByPy[k] || []).push(w); }
+      if (m.length === w.length) { const k = noTone(m[0]); (IDX.wordByPy[k] = IDX.wordByPy[k] || []).push(w); for (let i = 0; i < w.length; i++) { if (!CH_PY[w[i]]) CH_PY[w[i]] = noTone(m[i]); } }
     }
     for (const x of D.idioms) {
       const w = x.w; IDX.idiomMap[w] = x;
       (IDX.idiomByFirst[firstChar(w)] = IDX.idiomByFirst[firstChar(w)] || []).push(w);
       const m = pyTokens(x.py || '');
-      if (m.length === w.length) { const k = noTone(m[0]); (IDX.idiomByPy[k] = IDX.idiomByPy[k] || []).push(w); }
+      if (m.length === w.length) { const k = noTone(m[0]); (IDX.idiomByPy[k] = IDX.idiomByPy[k] || []).push(w); for (let i = 0; i < w.length; i++) { if (!CH_PY[w[i]]) CH_PY[w[i]] = noTone(m[i]); } }
     }
-    for (const s of D.sayings) { IDX.sayingMap[s.w] = s; (IDX.sayingByFirst[firstChar(s.w)] = IDX.sayingByFirst[firstChar(s.w)] || []).push(s.w); }
+    for (const s of D.sayings) { IDX.sayingMap[s.w] = s; (IDX.sayingByFirst[firstChar(s.w)] = IDX.sayingByFirst[firstChar(s.w)] || []).push(s.w);
+      const mp = pyTokens(s.py || ''); if (mp.length === s.w.length) for (let i = 0; i < s.w.length; i++) { if (!CH_PY[s.w[i]]) CH_PY[s.w[i]] = noTone(mp[i]); } }
     for (const p of D.poems) { IDX.poemByUp[p.up] = p; IDX.poemList.push(p); }
     for (const x of D.xiehouyu) { IDX.xhyByUp[x.up] = x; IDX.xhyList.push(x); }
     for (const pl of D.places) { (IDX.placesByType[pl.type] = IDX.placesByType[pl.type] || []).push(pl); }
@@ -362,8 +399,13 @@
         return { ok: false, reason: SET.diff === 'hard' ? 'first_hard' : 'first', expected: last };
       }
       if (okChar) return { ok: true, word: ans, via: 'free' };
-      // 同音兜底：自由词首字读音与末字相同（无法查自由词拼音，这里仅作提示不判对）
-      return { ok: false, reason: 'first', expected: last };
+      // 简单模式同音兜底：自由词首字读音与上一词末字相同（按字典反查读音）
+      if (SET.diff !== 'hard') {
+        const lp = lastPyTone(pyOfPromptWord(ctx), ctx.prompt.length);
+        const fp = CH_PY[firstChar(ans)];
+        if (lp && fp && noTone(lp) === noTone(fp)) return { ok: true, word: ans, via: 'pinyin-free' };
+      }
+      return { ok: false, reason: SET.diff === 'hard' ? 'first_hard' : 'first', expected: last };
     }
     if (mode === 'idiom') {
       const last = lastChar(ctx.prompt);
@@ -376,12 +418,22 @@
         return { ok: false, reason: SET.diff === 'hard' ? 'first_hard' : 'first', expected: last };
       }
       if (ans.length === 4 && firstChar(ans) === last) return { ok: true, word: ans, via: 'free' };
-      return { ok: false, reason: ans.length !== 4 ? 'short' : 'first', expected: last };
+      if (SET.diff !== 'hard' && ans.length === 4) {
+        const lp = lastPyTone(pyOfPromptIdiom(ctx), ctx.prompt.length);
+        const fp = CH_PY[firstChar(ans)];
+        if (lp && fp && noTone(lp) === noTone(fp)) return { ok: true, word: ans, via: 'pinyin-free' };
+      }
+      return { ok: false, reason: ans.length !== 4 ? 'short' : (SET.diff === 'hard' ? 'first_hard' : 'first'), expected: last };
     }
     if (mode === 'saying') {
       const last = lastChar(ctx.prompt);
       if (firstChar(ans) === last) return { ok: true, word: ans, via: 'char' };
-      return { ok: false, reason: 'first', expected: last };
+      if (SET.diff !== 'hard') {
+        const lp = lastPyTone(pyOfPromptWord(ctx), ctx.prompt.length);
+        const fp = CH_PY[firstChar(ans)];
+        if (lp && fp && noTone(lp) === noTone(fp)) return { ok: true, word: ans, via: 'pinyin' };
+      }
+      return { ok: false, reason: SET.diff === 'hard' ? 'first_hard' : 'first', expected: last };
     }
     if (mode === 'poem_down') {
       const p = ctx.promptInfo && ctx.promptInfo.poem;
@@ -489,20 +541,25 @@
   const TIERS = {
     k: {
       name: '幼儿园', title: '词语接龙',
-      queues: [['word:动物', 'word:水果', 'word:颜色'], ['word:动物', 'word:食物', 'word:自然'], ['word:水果', 'word:动物', 'word:日常']],
-      rounds: 3, perRound: 5, hintAfter: 10, allowPinyin: true,
+      themes: ['动物', '水果', '颜色', '食物', '自然', '日常'],
+      defaultCount: 'inf', counts: ['10', '20', '30', 'inf'],
+      hintAfter: 10, allowPinyin: true,
     },
     g1: {
       name: '小学 1-3 年级', title: '成语 · 诗词',
-      queues: [['idiom', 'poem_down', 'idiom'], ['idiom', 'poem_down', 'saying']],
-      rounds: 3, perRound: 5, hintAfter: 10, allowPinyin: true,
+      modes: ['idiom', 'poem_down'], secondary: ['poem_down', 'saying'],
+      defaultCount: '20', counts: ['10', '20', '30', 'inf'],
+      hintAfter: 10, allowPinyin: true,
     },
     g2: {
       name: '小学 4-6 年级', title: '成语 · 歇后语 · 飞花令',
-      queues: [['idiom', 'xiehouyu', 'feihualing'], ['xiehouyu', 'feihualing', 'idiom'], ['feihualing', 'idiom', 'xiehouyu']],
-      rounds: 3, perRound: 5, hintAfter: 10, allowPinyin: true,
+      modes: ['idiom', 'xiehouyu', 'feihualing'],
+      defaultCount: '20', counts: ['10', '20', '30', 'inf'],
+      hintAfter: 10, allowPinyin: true,
     }
   };
+  // 题量规则（单人模式）：小学默认 20 题；成语接龙先连续 10 题，再切换到诗词/歇后语/飞花令
+  const IDIOM_FIRST = 10;
   const MODE_NAMES = { word: '词语接龙', idiom: '成语接龙', poem_down: '诗词上下句', saying: '俗语接龙', xiehouyu: '歇后语', feihualing: '诗词飞花令' };
   const MODE_RULES = {
     word: ['用上一个词的最后一个字，接一个新词', '小猫 → 猫头鹰（同音也可以哦）'],
@@ -514,28 +571,56 @@
   };
 
   let state = null;
+  let pendingTier = null;
+  let pendingCount = null;
 
-  function newState(tier) {
+  function newState(tier, count) {
     const T = TIERS[tier];
-    const queue = rand(T.queues).slice();
-    return {
-      tier, queue, round: 0, mode: queue[0], theme: null,
-      prompt: null, promptInfo: null, stepInRound: 0, stars: 0,
-      chain: [], used: [], learned: [], hintsLeft: 3,
+    const cnt = count || T.defaultCount || '20';
+    const st = {
+      tier, count: cnt, qIndex: 0, mode: 'idiom', theme: null,
+      prompt: null, promptInfo: null, stars: 0,
+      chain: [], used: [], learned: [], hintsLeft: 99,
       candidates: [], hintShown: false, roundStars: 0, roundCount: 0,
       complete: false, started: false, lastAnswer: '', feihuaChar: null, feihuaUsed: [],
-      swapUsed: false, hintText: '',
+      swapUsed: false, hintText: '', switching: false, secondaryOn: false,
     };
+    st.mode = firstModeFor(st, 0);
+    return st;
+  }
+  // 单人模式题型调度：g1/g2 前 IDIOM_FIRST 题固定成语接龙，之后在 诗词/歇后语/飞花令 间轮换（小档含俗语）
+  function firstModeFor(st, qi) {
+    const tier = st.tier;
+    if (tier === 'k') return 'word:' + TIERS.k.themes[qi % TIERS.k.themes.length];
+    if (qi < IDIOM_FIRST) return 'idiom';
+    const T = TIERS[tier];
+    const pool = (tier === 'g1') ? ['poem_down', 'saying'] : ['xiehouyu', 'feihualing', 'poem_down'];
+    return pool[(qi - IDIOM_FIRST) % pool.length];
   }
   function save() { try { localStorage.setItem(LS_KEY, JSON.stringify(state)); } catch (e) {} }
   function load() { try { const s = localStorage.getItem(LS_KEY); if (!s) return null; const o = JSON.parse(s); return o && o.tier && TIERS[o.tier] ? o : null; } catch (e) { return null; } }
 
   function startSingleRound() {
-    state.mode = state.queue[state.round];
-    state.stepInRound = 0; state.roundStars = 0;
-    state.chain = []; state.used = []; state.roundCount = 0; state.hintsLeft = 3; state.candidates = []; state.hintShown = false; state.hintText = '';
+    // 单人题量制：开局第一题
+    state.qIndex = 0; state.roundCount = 0; state.roundStars = 0; state.chain = []; state.used = []; state.candidates = []; state.hintShown = false; state.hintText = '';
+    state.mode = firstModeFor(state, state.qIndex);
     nextSinglePrompt(true);
     state.started = true; save();
+  }
+  // 单人：下一题（按题量调度）
+  function nextSingleQuestion() {
+    // submit 已把 qIndex 设为已答题数（下一题索引），这里不再自增
+    state.mode = firstModeFor(state, state.qIndex);
+    if (state.mode === 'feihualing') { state.feihuaChar = pickFeihua([]); state.feihuaUsed = []; }
+    state.promptInfo = null;
+    nextSinglePrompt(state.mode === 'feihualing' ? false : true);
+    state.candidates = []; state.hintShown = false; state.hintText = '';
+    save();
+  }
+  function singleTotalLabel() { return state.count === 'inf' ? '无限' : (state.count + ' 题'); }
+  function singleModeLabel() {
+    const base = (state.mode || '').split(':')[0];
+    return MODE_NAMES[base] + ((state.mode || '').startsWith('word') ? '（' + state.mode.split(':')[1] + '）' : '');
   }
   function nextSinglePrompt(first) {
     const mode = state.mode;
@@ -610,27 +695,35 @@
   function showScreen(id) { $$('.screen').forEach(s => s.classList.toggle('active', s.id === id)); }
 
   function renderRoundCard() {
-    const mode = state.queue[state.round];
-    const rule = MODE_RULES[mode.split(':')[0]] || ['接龙', ''];
-    $('#rc-step').textContent = '第 ' + (state.round + 1) + ' / ' + state.queue.length + ' 回合';
-    $('#rc-title').textContent = MODE_NAMES[mode.split(':')[0]] + (mode.startsWith('word') ? '（' + mode.split(':')[1] + '）' : '');
-    $('#rc-rule').textContent = rule[0];
-    $('#rc-example').textContent = '例：' + rule[1];
-    $('#btn-swap-mode').hidden = state.round >= state.queue.length || state.swapUsed;
+    // 本局说明卡：显示题量 + 题型安排
+    const T = TIERS[state.tier];
+    const cntLabel = state.count === 'inf' ? '无限题（随时可点结束本局）' : (state.count + ' 题');
+    let plan = '';
+    if (state.tier === 'k') plan = '词语接龙：' + T.themes.join(' → ') + ' 轮换';
+    else if (state.tier === 'g1') plan = '前 ' + IDIOM_FIRST + ' 题：成语接龙 → 之后：诗词上下句 / 俗语接龙 轮换';
+    else plan = '前 ' + IDIOM_FIRST + ' 题：成语接龙 → 之后：歇后语 / 飞花令 / 诗词上下句 轮换';
+    $('#rc-step').textContent = '本局：' + cntLabel + ' · ' + T.name;
+    $('#rc-title').textContent = T.title;
+    $('#rc-rule').textContent = plan;
+    $('#rc-example').textContent = state.tier === 'k' ? '例：小猫 → 猫头鹰（简单模式同音字也可以）' : '例：一心一意 → 意气风发';
+    var sw = $('#btn-swap-mode'); if (sw) sw.hidden = true;
     showScreen('screen-roundcard');
     SingleListen.stop();
-    TTS.speak('第' + (state.round + 1) + '回合，' + MODE_NAMES[mode.split(':')[0]] + '。' + rule[0]);
+    sayKey('round1', '本局开始啦，' + T.name + '，' + plan);
   }
 
   function renderPlay() {
     const mode = state.mode;
     const baseMode = mode.split(':')[0];
-    $('#play-step-label').textContent = '第 ' + (state.round + 1) + ' / ' + state.queue.length + ' 回合 · ' + MODE_NAMES[baseMode];
+    $('#play-step-label').textContent = '第 ' + (state.qIndex + 1) + ' 题' + (state.count === 'inf' ? '（无限）' : ' / 共 ' + state.count + ' 题') + ' · ' + singleModeLabel();
     const dots = $('#play-dots'); dots.innerHTML = '';
-    for (let i = 0; i < TIERS[state.tier].perRound; i++) {
+    const total = state.count === 'inf' ? 10 : Math.min(Number(state.count), 30);
+    const shown = Math.min(total, 20);
+    for (let i = 0; i < shown; i++) {
       const d = document.createElement('i');
-      if (i < state.roundCount) d.className = 'done';
-      if (i === state.roundCount) d.className = 'on';
+      const qi = state.count === 'inf' ? (state.qIndex % 10) : state.qIndex;
+      if (i < qi) d.className = 'done';
+      if (i === qi) d.className = 'on';
       dots.appendChild(d);
     }
     $('#play-stars').textContent = '★ ' + state.stars;
@@ -667,35 +760,53 @@
 
   function renderSettle(finalRound) {
     SingleListen.stop();
-    const step = finalRound ? '本局结束' : ('第 ' + (state.round + 1) + ' / ' + state.queue.length + ' 回合结束');
     if (finalRound) {
+      const cnt = state.count === 'inf' ? '无限' : (state.count + ' 题');
       $('#fn-title').textContent = state.stars >= 12 ? '太厉害了，满星通关！' : state.stars >= 8 ? '你真棒！' : '今天真棒，再来一次吧！';
       const n = Math.min(5, Math.max(1, Math.round(state.stars / 3)));
       $('#fn-stars').textContent = '★'.repeat(n) + '☆'.repeat(5 - n);
-      $('#fn-line').textContent = '共获得 ' + state.stars + ' 颗星，学会了 ' + state.learned.length + ' 个新词句。';
+      $('#fn-line').textContent = '本局共 ' + state.qIndex + ' 题，答对 ' + state.stars + ' 题，学会 ' + state.learned.length + ' 个新词句。';
       $('#fn-learned').innerHTML = state.learned.length ? state.learned.map(l => '<span><b>' + esc(l.title) + '</b> ' + esc(l.kind) + '</span>').join('') : '<span>还没有问过「不懂」，下次可以多问问哦</span>';
       showScreen('screen-final');
-      TTS.speak('本局结束，你获得了' + state.stars + '颗星，真棒！');
+      sayKey('congrats_final', '本局结束，你答对了' + state.stars + '题，真棒！');
     } else {
-      $('#st-step').textContent = step;
-      const rs = state.roundStars;
-      $('#st-title').textContent = rs >= 4 ? '接得真棒！' : rs >= 2 ? '不错哦，继续加油！' : '没关系，下一回合再来！';
-      $('#st-stars').textContent = '★'.repeat(Math.min(3, rs || 1)) + '☆'.repeat(3 - Math.min(3, rs || 1));
-      $('#st-line').textContent = '这一回合接对了 ' + state.roundCount + ' 次。';
+      // 中途小结（每 10 题或切换题型时）
+      $('#st-step').textContent = '第 ' + state.qIndex + ' 题 · 小结';
+      $('#st-title').textContent = state.stars >= state.qIndex - 2 ? '接得真棒！' : '不错哦，继续加油！';
+      $('#st-stars').textContent = '★'.repeat(Math.min(3, Math.max(1, Math.round(state.stars / Math.max(1, state.qIndex) * 3)))) + '☆'.repeat(3 - Math.min(3, Math.max(1, Math.round(state.stars / Math.max(1, state.qIndex) * 3))));
+      $('#st-line').textContent = '已经答对 ' + state.stars + ' 题，下面换题型继续。';
       const recent = state.learned.slice(-6);
-      $('#st-learned').innerHTML = recent.length ? recent.map(l => '<span><b>' + esc(l.title) + '</b> ' + esc(l.kind) + '</span>').join('') : '<span>这一回合没有问过「不懂」</span>';
-      $('#btn-next-round').textContent = state.round + 1 < state.queue.length ? '进入下一回合' : '查看本局成绩';
+      $('#st-learned').innerHTML = recent.length ? recent.map(l => '<span><b>' + esc(l.title) + '</b> ' + esc(l.kind) + '</span>').join('') : '<span>还没有问过「不懂」</span>';
+      $('#btn-next-round').textContent = '继续下一题';
       showScreen('screen-settle');
-      TTS.speak(rs >= 4 ? '接得真棒！' : '不错哦，继续加油！');
+      sayKey('nice', '接得真棒！');
     }
   }
 
-  function startGame(tier) {
+  function openCountPicker(tier) {
+    pendingTier = tier;
+    const T = TIERS[tier];
+    pendingCount = T.defaultCount || '20';
+    $$('#rc-counts .fs-opt').forEach(b => b.classList.toggle('on', b.dataset.v === String(pendingCount)));
+    const cntLabel = pendingCount === 'inf' ? '无限题（随时可点结束本局）' : (pendingCount + ' 题');
+    let plan = '';
+    if (tier === 'k') plan = '词语接龙：' + T.themes.join(' → ') + ' 轮换';
+    else if (tier === 'g1') plan = '前 ' + IDIOM_FIRST + ' 题：成语接龙 → 之后：诗词上下句 / 俗语接龙 轮换';
+    else plan = '前 ' + IDIOM_FIRST + ' 题：成语接龙 → 之后：歇后语 / 飞花令 / 诗词上下句 轮换';
+    $('#rc-step').textContent = T.name + ' · 单人模式';
+    $('#rc-title').textContent = T.title;
+    $('#rc-rule').textContent = plan;
+    $('#rc-example').textContent = tier === 'k' ? '例：小猫 → 猫头鹰（简单模式同音字也可以）' : '例：一心一意 → 意气风发';
+    $('#btn-round-start').textContent = '开始（' + cntLabel + '）';
+    showScreen('screen-roundcard');
+  }
+
+  function startGame(tier, count) {
     FAM.stop();
-    state = newState(tier);
+    state = newState(tier, count);
     state.swapUsed = false;
     save();
-    renderRoundCard();
+    beginRound(); // 题量制：选完题量直接开始第一题
   }
 
   function beginRound() {
@@ -703,8 +814,7 @@
     state.lastAnswer = '';
     state.candidates = []; state.hintShown = false; state.hintText = '';
     renderPlay();
-    const prompt = state.prompt || '';
-    TTS.speak(prompt ? ('请接：' + prompt) : '', () => { if (state && !state.complete) SingleListen.start(); });
+    sayKeyForPrompt();
     startHintTimer();
   }
 
@@ -741,6 +851,20 @@
     stop() { this.active = false; ASR.end(); }
   };
 
+  // 按当前题型播报题目
+  function sayKeyForPrompt() {
+    const mode = state.mode || ''; const base = mode.split(':')[0];
+    let t = '';
+    if (base === 'word') t = '请接：' + state.prompt;
+    else if (base === 'idiom') t = '请接成语：' + state.prompt;
+    else if (base === 'poem_down') t = '上句是：' + state.prompt + '，请接下句';
+    else if (base === 'xiehouyu') t = '前半句是：' + state.prompt + '，请接后半句';
+    else if (base === 'feihualing') t = '飞花令，令字是：' + state.feihuaChar + '，请说一句含有这个字的诗';
+    else if (base === 'saying') t = '请接：' + state.prompt;
+    if (!t) return;
+    say(t, () => { if (state && !state.complete) SingleListen.start(); });
+  }
+
   function submit(ansRaw) {
     if (!state || !state.prompt) return;
     const ans = stripPunct(String(ansRaw || ''));
@@ -767,59 +891,28 @@
     state.roundCount++; state.roundStars++; state.stars++;
     if (state.mode === 'feihualing') state.feihuaUsed.push(usedWord);
 
-    if (state.roundCount >= TIERS[state.tier].perRound) {
-      sfx.star();
-      state.round++;
-      state.candidates = []; state.hintShown = false; state.hintText = '';
-      stopHintTimer();
-      if (state.round >= state.queue.length) { state.complete = true; save(); renderSettle(true); }
-      else { save(); renderSettle(false); }
-      return;
+    // 题量判断：有限题量答满即结束；无限模式每 10 题小结一次
+    const answeredNow = state.qIndex + 1;
+    if (state.count !== 'inf' && answeredNow >= Number(state.count)) {
+      sfx.star(); state.complete = true; state.qIndex = answeredNow; save(); renderSettle(true); return;
     }
-    if (state.mode === 'idiom' || state.mode === 'saying' || state.mode.startsWith('word')) {
-      let next = aiReply(usedWord);
-      const hasSucc = (w) => {
-        const ex = state.used.concat([w]);
-        if (state.mode.startsWith('word')) {
-          const a = IDX.wordMap[w];
-          return (IDX.wordByFirst[lastChar(w)] || []).some(y => y[0] === lastChar(w) && !ex.includes(y) && y !== w) || (a && (IDX.wordByPy[noTone(lastPyTone(a.py || '', w.length))] || []).some(y => !ex.includes(y) && y !== w));
-        }
-        if (state.mode === 'idiom') {
-          const a = IDX.idiomMap[w];
-          return (IDX.idiomByFirst[lastChar(w)] || []).some(y => !ex.includes(y) && y !== w) || (a && (IDX.idiomByPy[noTone(lastPyTone(a.py || '', w.length))] || []).some(y => !ex.includes(y) && y !== w));
-        }
-        return (IDX.sayingByFirst[lastChar(w)] || []).some(y => !ex.includes(y) && y !== w);
-      };
-      if (!next || !hasSucc(next)) {
-        if (state.mode.startsWith('word')) next = pickWord(state.theme, state.used, true) || pickWord(null, state.used, true);
-        else if (state.mode === 'idiom') next = pickIdiom(state.used, true);
-        else next = pickSaying(state.used);
-      }
-      if (next) { state.used.push(next); state.chain.push({ text: next, who: 'ai' }); state.prompt = next; state.promptInfo = null; }
-      else { state.prompt = null; state.complete = true; save(); renderSettle(state.round >= state.queue.length); return; }
-    } else if (state.mode === 'poem_down') {
-      const p = pickPoem(state.used);
-      if (p) { state.prompt = p.up; state.promptInfo = { poem: p, key: p.up + '|' + p.down }; state.used.push(p.up + '|' + p.down); }
-      else state.prompt = null;
-    } else if (state.mode === 'xiehouyu') {
-      const x = pickXHY(state.used);
-      if (x) { state.prompt = x.up; state.promptInfo = { xhy: x, key: x.up }; state.used.push(x.up); }
-      else state.prompt = null;
-    } else if (state.mode === 'feihualing') {
-      const ch = state.feihuaChar;
-      const usedTexts = state.chain.map(c => c.text).join('');
-      const pool = D.poems.filter(p => poemHasChar(p, ch) && !usedTexts.includes(p.up) && !usedTexts.includes(p.down));
-      const pickP = pool.length ? rand(pool) : null;
-      let line = '';
-      if (pickP) line = pickP.up.includes(ch) ? pickP.up : pickP.down;
-      if (line) { state.chain.push({ text: line, who: 'ai' }); state.prompt = line; state.promptInfo = { poem: pickP }; }
+    if (state.count === 'inf' && answeredNow % 10 === 0) {
+      sfx.star(); state.qIndex = answeredNow; save(); renderSettle(false); return;
     }
+    // 题型切换点：前 IDIOM_FIRST 题成语接龙，满 10 题后切换下一题型
+    if (state.tier !== 'k' && answeredNow === IDIOM_FIRST && !state.switchedOnce) {
+      state.switchedOnce = true;
+      sfx.star(); state.qIndex = answeredNow; save(); renderSettle(false); return;
+    }
+    state.qIndex = answeredNow;
+    state.mode = state.mode; // 当前题继续接
+    // 题量制：一道题答对后直接进入下一题（换题型按调度）
     state.candidates = []; state.hintShown = false; state.hintText = '';
     state.lastAnswer = '';
     $('#answer-input').value = '';
-    save();
+    nextSingleQuestion();
     renderPlay();
-    TTS.speak(state.prompt ? state.prompt : '', () => { if (state && !state.complete) SingleListen.resume(); });
+    sayKeyForPrompt();
     startHintTimer();
   }
 
@@ -839,7 +932,7 @@
     $('#ex-ex').textContent = ex.ex || '';
     $('#overlay-explain').hidden = false;
     stopHintTimer();
-    TTS.speak(ex.title + '。' + (ex.mean || ''));
+    say(ex.title + '。' + (ex.mean || ''));
   }
   function closeExplain() {
     $('#overlay-explain').hidden = true;
@@ -969,7 +1062,7 @@
       else if (baseMode === 'feihualing') t = '飞花令，令字是：' + ctx.feihuaChar + '。请说一句含有这个字的诗';
       $('#fp-dot').className = 'listen-dot off';
       $('#fp-listen-text').textContent = '正在出题…';
-      TTS.speak(t, () => { if (this.active && !this.paused && !this.finished) this.beginListening(); });
+      say(t, () => { if (this.active && !this.paused && !this.finished) this.beginListening(); });
     },
 
     beginListening() {
@@ -1061,19 +1154,19 @@
         const note = $('#fp-seat-note');
         if (guess && guess.confident) {
           note.textContent = '我猜是「' + guess.player.name + '」答对的，家长点一下确认（点错就点别的名字）';
-          TTS.speak('答对啦！' + praise + '家长点一下确认是谁答对的', () => {});
+          sayKey('seat_confirm', '答对啦！' + praise + '家长点一下确认是谁答对的', () => {});
         } else if (guess && guess.player) {
           note.textContent = '不太确定，家长点一下是谁答对的？';
-          TTS.speak('答对啦！' + praise + '家长点一下是谁答对的', () => {});
+          sayKey('seat_manual', '答对啦！' + praise + '家长点一下是谁答对的', () => {});
         } else {
           note.textContent = '家长点一下：这道题是谁答对的？';
-          TTS.speak('答对啦！' + praise + '家长点一下是谁答对的', () => {});
+          sayKey('seat_manual', '答对啦！' + praise + '家长点一下是谁答对的', () => {});
         }
         return;
       }
       this.score += 10;
       $('#fp-score').textContent = '★ ' + this.score;
-      TTS.speak(thanks, () => {});
+      sayKey('praise' + (Math.floor(Math.random() * 6)), thanks, () => {});
       this.afterCorrectPause();
     },
 
@@ -1087,7 +1180,7 @@
       sfx.ok();
       const ps = playersForFamily();
       const who = ps.length ? ps[i].name : SEATS[i];
-      TTS.speak(who + '答对啦！加 10 分！', () => {});
+      say(who + '答对啦！加 10 分！', () => {});
       this.afterCorrectPause();
     },
 
@@ -1159,7 +1252,7 @@
       } else scores.hidden = true;
       $('#ff-learned').innerHTML = this.learned.length ? this.learned.slice(-12).map(l => '<span><b>' + esc(l.title) + '</b> ' + esc(l.kind) + '</span>').join('') : '<span>没有问过「不懂」哦</span>';
       showScreen('screen-family-final');
-      TTS.speak('本局结束，一共答对' + answered + '题，全车得分' + this.score + '分，真棒！', () => {});
+      sayKey('end_game', '本局结束，一共答对' + answered + '题，全车得分' + this.score + '分，真棒！', () => {});
     }
   };
 
@@ -1277,7 +1370,7 @@
   // ---------- 事件 ----------
   function bind() {
     $('#btn-home').addEventListener('click', () => { stopHintTimer(); SingleListen.stop(); FAM.end(); TTS.stop(); showScreen('screen-home'); });
-    $$('.tier-card').forEach(b => b.addEventListener('click', () => { sfx.tap(); startGame(b.dataset.tier); }));
+    $$('.tier-card').forEach(b => b.addEventListener('click', () => { sfx.tap(); openCountPicker(b.dataset.tier); }));
 
     // 全车游玩
     $('#btn-family').addEventListener('click', () => { sfx.tap(); fsOpen(); });
@@ -1304,15 +1397,10 @@
     $('#fp-end').addEventListener('click', () => { if (FAM.active) { FAM.finish(); } else showScreen('screen-home'); });
 
     // 单人
-    $('#btn-round-start').addEventListener('click', () => { sfx.tap(); beginRound(); });
-    $('#btn-swap-mode').addEventListener('click', () => {
-      if (!state || state.swapUsed) return;
-      const pool = state.queue.filter((m, i) => i !== state.round);
-      if (!pool.length) return;
-      state.queue[state.round] = rand(pool);
-      state.swapUsed = true; state.started = false;
-      save(); renderRoundCard();
-    });
+    $('#btn-round-start').addEventListener('click', () => { sfx.tap(); if (pendingTier) { startGame(pendingTier, pendingCount || TIERS[pendingTier].defaultCount); pendingTier = null; } else { beginRound(); } });
+    $('#btn-count-back').addEventListener('click', () => { sfx.tap(); showScreen('screen-home'); });
+    $$('#rc-counts .fs-opt').forEach(b => b.addEventListener('click', () => { sfx.tap(); pendingCount = b.dataset.v; $$('#rc-counts .fs-opt').forEach(x => x.classList.toggle('on', x.dataset.v === pendingCount)); const cntLabel = pendingCount === 'inf' ? '无限题（随时可点结束本局）' : (pendingCount + ' 题'); $('#btn-round-start').textContent = '开始（' + cntLabel + '）'; }));
+    // 题量制下不再需要「换一个玩法」按钮
     $('#btn-submit').addEventListener('click', () => submit($('#answer-input').value));
     $('#answer-input').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); submit(e.target.value); e.target.value = ''; } });
     $('#btn-mic').addEventListener('click', () => {
@@ -1347,8 +1435,13 @@
     renderPlayers();
     $$('.set-theme').forEach(r => r.addEventListener('change', (e) => { if (e.target.checked) { applyTheme(e.target.value); saveSet(); } }));
     $('#btn-explain-close').addEventListener('click', closeExplain);
-    $('#btn-next-round').addEventListener('click', () => { sfx.tap(); if (state.round >= state.queue.length) { state.complete = true; renderSettle(true); } else renderRoundCard(); });
-    $('#btn-again').addEventListener('click', () => { startGame(state.tier); });
+    $('#btn-next-round').addEventListener('click', () => { sfx.tap();
+      if (state.complete) { renderSettle(true); return; }
+      // 继续下一题（小结后）
+      state.complete = false;
+      renderPlay(); sayKeyForPrompt(); startHintTimer();
+    });
+    $('#btn-again').addEventListener('click', () => { startGame(state.tier, state.count); });
     $('#btn-back-home').addEventListener('click', () => { showScreen('screen-home'); });
     $('#btn-roam').addEventListener('click', () => { sfx.tap(); ROAM.open(); });
     $('#btn-settings').addEventListener('click', () => { $('#set-tier').textContent = state ? TIERS[state.tier].name : '—'; syncSettingsUI(); showScreen('screen-settings'); });
@@ -1357,7 +1450,7 @@
     $('#set-roam').addEventListener('change', (e) => { SET.roam = e.target.checked; saveSet(); toast(SET.roam ? '漫游模式已开启' : '漫游模式已关闭'); });
     $('#set-tts').addEventListener('change', (e) => { SET.tts = e.target.checked; TTS.enabled = SET.tts; if (!TTS.enabled) TTS.stop(); saveSet(); });
     $('#set-rate').addEventListener('input', (e) => { SET.rate = Number(e.target.value) || 1; TTS.rate = SET.rate; saveSet(); });
-    $('#set-voice').addEventListener('change', (e) => { SET.voiceName = e.target.value; TTS.voiceName = SET.voiceName; TTS.pickVoice(); saveSet(); TTS.speak('你好，我是词句接龙的小老师', () => {}); });
+    $('#set-voice').addEventListener('change', (e) => { SET.voiceName = e.target.value; TTS.voiceName = SET.voiceName; TTS.pickVoice(); saveSet(); sayKey('title', '你好，我是词句接龙的小老师', () => {}); });
     $('#set-autolisten').addEventListener('change', (e) => { SET.autolisten = e.target.checked; saveSet(); if (!SET.autolisten) { SingleListen.stop(); } else toast('已开启：题目出来直接开口说话就行'); });
     $$('.set-diff').forEach(r => r.addEventListener('change', (e) => { if (e.target.checked) { SET.diff = e.target.value; saveSet(); toast(SET.diff === 'hard' ? '挑战模式：必须同一个字开头' : '简单模式：同音字也可以'); } }));
     document.addEventListener('visibilitychange', () => {
