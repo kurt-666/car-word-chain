@@ -412,3 +412,6 @@ html[data-theme="auto"] { color-scheme: light dark; }
 
 /* 全车游玩入口位于主题条之下、幼儿园板块之前 */
 #screen-home > .theme-bar + .family-entry { margin-top: 6px; margin-bottom: 4px; }
+
+/* 首页：主题条 → 标题区 → 全车游玩 → 三档卡片 */
+#screen-home > .home-hero + .family-entry { margin-top: 2px; margin-bottom: 6px; }
