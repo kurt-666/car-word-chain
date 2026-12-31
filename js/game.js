@@ -332,7 +332,17 @@
 
   function wordHasSucc(a, exclude) {
     const last = lastChar(a[0]);
-    return (IDX.wordByFirst[last] || []).some(x => x[0] === last && x !== a[0] && !exclude.includes(x)) || (IDX.wordByPy[noTone(lastPyTone(a[1], a[0].length))] || []).some(x => x !== a[0] && !exclude.includes(x));
+    const wOk = (IDX.wordByFirst[last] || []).some(x => x[0] === last && x !== a[0] && !exclude.includes(x)) || (IDX.wordByPy[noTone(lastPyTone(a[1], a[0].length))] || []).some(x => x !== a[0] && !exclude.includes(x));
+    if (wOk) return true;
+    // 幼儿园词语接龙词库也包含成语
+    return (IDX.idiomByFirst[last] || []).some(x => x !== a[0] && !exclude.includes(x)) || (IDX.idiomByPy[noTone(lastPyTone(a[1], a[0].length))] || []).some(x => x !== a[0] && !exclude.includes(x));
+  }
+  // 幼儿园词语接龙：成语也属于「词库」
+  function isKIdiom(w) { return !!(IDX.idiomMap && IDX.idiomMap[w]); }
+  function kIdiomPool(exclude, last) {
+    let out = (IDX.idiomByFirst[last] || []).filter(x => !exclude.includes(x));
+    if (!out.length) out = (IDX.idiomByPy[noTone(last)] || []).filter(x => !exclude.includes(x));
+    return out;
   }
   function idiomHasSucc(x, exclude) {
     const last = lastChar(x.w);
@@ -342,11 +352,20 @@
     const last = lastChar(x.w || x);
     return (IDX.sayingByFirst[last] || []).some(y => y !== (x.w || x) && !exclude.includes(y));
   }
-  function pickWord(theme, exclude, needConnectable) {
+  function pickWord(theme, exclude, needConnectable, withIdiom) {
     let pool = D.words.filter(a => (!theme || a[2] === theme) && !exclude.includes(a[0]));
     if (!pool.length) pool = D.words.filter(a => !exclude.includes(a[0]));
-    if (needConnectable) { const c = pool.filter(a => wordHasSucc(a, exclude)); if (c.length) pool = c; }
+    if (needConnectable) {
+      const c = pool.filter(a => wordHasSucc(a, exclude));
+      if (!c.length) return null; // 该主题没有能接下去的词语，交给调用方换主题
+      pool = c;
+    }
     if (!pool.length) return null;
+    // 幼儿园词库也包含成语：约 25% 概率出一个能接得下去的成语
+    if (withIdiom && Math.random() < 0.25) {
+      const ip = D.idioms.filter(x => !exclude.includes(x.w) && idiomHasSucc(x, exclude)).map(x => x.w);
+      if (ip.length) return rand(ip);
+    }
     return rand(pool)[0];
   }
   function pickIdiom(exclude, needConnectable) {
@@ -379,7 +398,7 @@
   function poemHasChar(p, ch) { return (p.up + p.down).includes(ch); }
 
   // ---------- 通用判定（ctx 为题目上下文：mode/prompt/promptInfo/feihuaChar/feihuaUsed/used/chain/tier） ----------
-  function pyOfPromptWord(ctx) { const m = IDX.wordMap[ctx.prompt]; return m ? m.py : ''; }
+  function pyOfPromptWord(ctx) { const m = IDX.wordMap[ctx.prompt] || IDX.idiomMap[ctx.prompt]; return m ? m.py : ''; }
   function pyOfPromptIdiom(ctx) { const m = IDX.idiomMap[ctx.prompt]; return m ? m.py : ''; }
 
   function judgeAnswer(ctx, ansRaw) {
@@ -389,7 +408,7 @@
     if (mode.startsWith('word')) {
       const last = lastChar(ctx.prompt);
       if (ans.length < 2) return { ok: false, reason: 'short' };
-      const known = IDX.wordMap[ans];
+      const known = IDX.wordMap[ans] || (IDX.idiomMap[ans] ? { w: ans, py: IDX.idiomMap[ans].py } : null);
       const okChar = firstChar(ans) === last;
       if (known) {
         if (firstChar(known.w) === last) return { ok: true, word: known.w, via: 'char' };
@@ -468,6 +487,8 @@
     if (mode.startsWith('word')) {
       const w = IDX.wordMap[p];
       if (w) return { kind: '词语', title: w.w, py: prettyPy(w.py), mean: w.mean, ex: '例句：' + w.ex };
+      const ix = IDX.idiomMap[p];
+      if (ix) return { kind: '成语', title: ix.w, py: prettyPy(ix.py), mean: ix.mean, ex: '例句：' + ix.ex + (ix.src ? '（' + ix.src + '）' : '') };
       return { kind: '词语', title: p, py: '', mean: '这个词老师还没收录，解释不了，不过你接得很棒！', ex: '下次可以试试词库里的词，就能听到讲解啦。' };
     }
     if (mode === 'idiom') {
@@ -501,6 +522,8 @@
       const last = lastChar(ctx.prompt);
       let cands = (IDX.wordByFirst[last] || []).filter(x => x[0] === last && x !== ctx.prompt && !(ctx.used || []).includes(x));
       if (!cands.length && SET.diff !== 'hard') cands = (IDX.wordByPy[noTone(lastPyTone(pyOfPromptWord(ctx), ctx.prompt.length))] || []).filter(x => x !== ctx.prompt && !(ctx.used || []).includes(x));
+      const iCands = (IDX.idiomByFirst[last] || []).filter(x => x !== ctx.prompt && !(ctx.used || []).includes(x));
+      cands = cands.concat(iCands);
       return { type: 'first', ch: last, cands: shuffle(cands).slice(0, 3), text: '小提示：首字是「' + last + '」' };
     }
     if (mode === 'idiom') {
@@ -631,7 +654,7 @@
     if (mode.startsWith('word')) {
       const theme = mode.split(':')[1];
       state.theme = theme;
-      state.prompt = pickWord(theme, state.used, true) || pickWord(null, state.used, true) || pickWord(theme, state.used, false) || pickWord(null, [], true);
+      state.prompt = pickWord(theme, state.used, true, true) || pickWord(null, state.used, true, true) || pickWord(theme, state.used, false) || pickWord(null, [], true);
       if (state.prompt) state.used.push(state.prompt);
     } else if (mode === 'idiom') {
       state.prompt = pickIdiom(state.used, true) || pickIdiom(state.used, false);
@@ -679,16 +702,22 @@
       return pool.length ? rand(pool) : null;
     }
     if (mode.startsWith('word')) {
-      let cands = (IDX.wordByFirst[lastChar(usedWord)] || []).filter(x => x[0] === lastChar(usedWord) && !exclude.includes(x));
+      const lc = lastChar(usedWord);
+      let cands = (IDX.wordByFirst[lc] || []).filter(x => x[0] === lc && !exclude.includes(x));
       if (!cands.length) cands = (IDX.wordByPy[noTone(lastPyTone(pyOfW(usedWord), usedWord.length))] || []).filter(x => !exclude.includes(x));
-      const withSucc = cands.filter(x => {
-        const byChar = (IDX.wordByFirst[lastChar(x)] || []).some(y => y[0] === lastChar(x) && !exclude.includes(y) && y !== x);
-        const a = IDX.wordMap[x];
-        const byPy = a ? (IDX.wordByPy[noTone(lastPyTone(a.py || '', x.length))] || []).some(y => !exclude.includes(y) && y !== x) : false;
-        return byChar || byPy;
-      });
-      const pool = withSucc.length ? withSucc : cands;
-      if (pool.length) { pool.sort((a, b) => (IDX.wordByFirst[lastChar(b)] || []).length - (IDX.wordByFirst[lastChar(a)] || []).length); return rand(pool.slice(0, Math.min(5, pool.length))); }
+      // 幼儿园词库含成语：可接的成语也算候选
+      const iCands = (IDX.idiomByFirst[lc] || []).filter(x => !exclude.includes(x));
+      const hasSuccAny = (x) => {
+        const a = IDX.wordMap[x]; const py = a ? a.py : (IDX.idiomMap[x] || {}).py || '';
+        const byCharW = (IDX.wordByFirst[lastChar(x)] || []).some(y => y[0] === lastChar(x) && !exclude.includes(y) && y !== x);
+        const byCharI = (IDX.idiomByFirst[lastChar(x)] || []).some(y => !exclude.includes(y) && y !== x);
+        const byPyW = (IDX.wordByPy[noTone(lastPyTone(py, x.length))] || []).some(y => !exclude.includes(y) && y !== x);
+        const byPyI = (IDX.idiomByPy[noTone(lastPyTone(py, x.length))] || []).some(y => !exclude.includes(y) && y !== x);
+        return byCharW || byCharI || byPyW || byPyI;
+      };
+      let pool = cands.concat(iCands).filter(hasSuccAny);
+      if (!pool.length) pool = cands.concat(iCands);
+      if (pool.length) { pool.sort((a, b) => ((IDX.wordByFirst[lastChar(b)] || []).length + (IDX.idiomByFirst[lastChar(b)] || []).length) - ((IDX.wordByFirst[lastChar(a)] || []).length + (IDX.idiomByFirst[lastChar(a)] || []).length)); return rand(pool.slice(0, Math.min(5, pool.length))); }
       return null;
     }
     return null;
@@ -1002,7 +1031,7 @@
       const ctx = { mode, tier, prompt: null, promptInfo: null, theme: null, feihuaChar: null, feihuaUsed: [], used: this.used, chain: [] };
       if (mode.startsWith('word')) {
         ctx.theme = mode.split(':')[1];
-        ctx.prompt = pickWord(ctx.theme, this.used, true) || pickWord(null, this.used, true) || pickWord(ctx.theme, this.used, false);
+        ctx.prompt = pickWord(ctx.theme, this.used, true, true) || pickWord(null, this.used, true, true) || pickWord(ctx.theme, this.used, false);
         if (ctx.prompt) this.used.push(ctx.prompt);
       } else if (mode === 'idiom') {
         ctx.prompt = pickIdiom(this.used, true) || pickIdiom(this.used, false);
@@ -1583,6 +1612,8 @@
         const last = lastChar(ctx.prompt);
         const xs = (IDX.wordByFirst[last] || []).filter(x => x[0] === last && x !== ctx.prompt && !ctx.used.includes(x));
         if (xs.length) return rand(xs);
+        const isx = (IDX.idiomByFirst[last] || []).filter(x => x !== ctx.prompt && !ctx.used.includes(x));
+        if (isx.length) return rand(isx);
         const ys = (IDX.wordByPy[noTone(lastPyTone(pyOfPromptWord(ctx), ctx.prompt.length))] || []).filter(x => x !== ctx.prompt && !ctx.used.includes(x));
         return ys.length ? rand(ys) : '';
       }
